@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jung-o-Meter</title>
+<style>
+:root{
+  --bg:#FFFFFF;--fg:#000000;--mute:#5A5A5A;--line:#000000;--panel:#F0F0F0;
+  --blue:#1E50FF;--green:#00A860;--yellow:#FFD000;--red:#FF2A1A;--mag:#E6008C;--orange:#FF7A00;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000000;--fg:#FFFFFF;--mute:#A8A8A8;--line:#FFFFFF;--panel:#161616;--blue:#4B78FF;--green:#14D17C}}
+:root[data-theme="dark"]{--bg:#000000;--fg:#FFFFFF;--mute:#A8A8A8;--line:#FFFFFF;--panel:#161616;--blue:#4B78FF;--green:#14D17C}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;line-height:1.35}
+main{max-width:1680px;margin:0 auto;padding:24px clamp(16px,3vw,48px) 48px}
+h1{margin:0;font-size:clamp(28px,6vw,44px);font-weight:900;letter-spacing:-.02em}
+.sub{margin:4px 0 0;color:var(--mute);font-size:14px}
+header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:6px solid var(--line);padding-bottom:14px;gap:16px;flex-wrap:wrap}
+.hero{display:grid;grid-template-columns:clamp(110px,18vw,280px) 1fr;gap:28px;padding:28px 0;border-bottom:2px solid var(--line)}
+.hero svg{display:block;width:100%;height:auto}
+.num{font-size:clamp(88px,15vw,260px);font-weight:900;line-height:.9;letter-spacing:-.05em;margin:0}
+.unit{font-size:clamp(24px,4vw,36px);font-weight:900;margin-left:10px}
+.row{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.tag{display:inline-block;padding:6px 12px;font-weight:900;color:#000;font-size:18px}
+.delta{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px}
+.state{color:var(--mute);font-size:15px;margin-top:10px}
+.dispatch{margin-top:16px;border-left:8px solid var(--fg);padding:4px 0 4px 14px;font-size:18px;max-width:60ch}
+h2{font-size:20px;font-weight:900;margin:28px 0 12px}
+.strip{display:flex;overflow-x:auto;border:2px solid var(--line)}
+.day{flex:1 0 92px;border:0;border-right:2px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;padding:10px 10px 0;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.day:last-child{border-right:0}
+.day.fc{background:var(--panel)}
+.day[aria-pressed="true"]{outline:6px solid var(--fg);outline-offset:-6px}
+.day b{font-size:15px}.day small{color:var(--mute);font-size:12px}
+.day .v{font-size:30px;font-weight:900;letter-spacing:-.03em;margin-top:6px}
+.day .v u{font-size:12px;text-decoration:none;font-weight:700;margin-left:3px}
+.day .ar{height:30px;margin:4px 0 8px}
+.day .bar{height:10px;margin:8px -10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.chart{border:2px solid var(--line);padding:8px;overflow-x:auto}
+.chart svg{display:block;width:100%;height:auto}
+.drv{display:flex;flex-wrap:wrap;gap:16px 20px;background:#E6D9B8;color:#000;border:2px solid #000;padding:16px;min-height:90px;align-content:flex-start;font-weight:900;font-size:18px}
+.blk{display:flex;flex-wrap:wrap;gap:4px;flex:1 1 150px;align-content:flex-start}
+.blk svg{display:block;flex:none}
+.legend{display:flex;flex-wrap:wrap;margin-top:12px}
+.legend span{padding:6px 12px;font-weight:900;font-size:13px;color:#000}
+.srcs{margin-top:20px;border-top:2px solid var(--line)}
+.srcs div{display:grid;grid-template-columns:14px 1fr auto;gap:10px;padding:8px 0;border-bottom:1px solid var(--mute);align-items:start;font-size:14px}
+.srcs i{display:block;width:14px;height:14px;margin-top:3px}
+.srcs small{display:block;color:var(--mute);font-size:12px}
+.stag{padding:2px 8px;font-weight:900;font-size:12px;color:#000}
+footer{margin-top:32px;border-top:2px solid var(--line);padding-top:12px;color:var(--mute);font-size:13px}
+@media (max-width:760px){.hero{grid-template-columns:110px 1fr;gap:16px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Jung-o-Meter</h1><p class="sub" id="sub">Collective synchronicity index.</p><p class="sub" id="status">No data yet.</p></div>
+</header>
+
+<section class="hero" aria-live="polite">
+  <div id="thermo"></div>
+  <div>
+    <p class="num"><span id="big">0</span><span class="unit">jungs</span></p>
+    <div class="row"><span class="tag" id="band">No data</span><span class="delta" id="delta"></span></div>
+    <div class="state" id="state"></div>
+    <div class="dispatch" id="dispatch"></div>
+  </div>
+</section>
+
+<h2>Ten-day window</h2>
+<div class="strip" id="strip"></div>
+
+<div class="grid">
+  <section>
+    <h2>Trend and forecast</h2>
+    <div class="chart"><svg id="chart" viewBox="0 0 640 280" role="img" aria-label="Line chart of jungs over eleven days"></svg></div>
+  </section>
+  <section>
+    <div class="drv" id="drv"></div>
+    <div class="legend" id="legend"></div>
+      </section>
+</div>
+
+</main>
+
+<script>
+(function(){
+var NS="http://www.w3.org/2000/svg",TODAY=5,MAX=150,SCALE=1.5;
+var now=new Date(),days=[],base=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+for(var k=-5;k<=5;k++)days.push(new Date(base+k*864e5));
+function iso(d){return d.toISOString().slice(0,10);}
+var dates=days.map(iso);
+var wdF=new Intl.DateTimeFormat(undefined,{weekday:"short",timeZone:"UTC"}),mdF=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",timeZone:"UTC"});
+var longF=new Intl.DateTimeFormat(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric",timeZone:"UTC"});
+document.getElementById("sub").textContent="Collective synchronicity index. "+longF.format(now)+" (UTC).";
+
+// Source registry: add an entry to add a source. w = weight, scale text tells the reader how to map to 0-100.
+var SOURCES=[
+ {id:"trends",name:"Public attention",w:.35,color:"var(--red)"},
+ {id:"markets",name:"Market volatility",w:.25,color:"var(--blue)"},
+ {id:"geomagnetic",name:"Geomagnetic",w:.20,color:"var(--green)"},
+ {id:"lunar",name:"Lunar",w:.20,color:"var(--orange)"}
+];
+SOURCES.forEach(function(s){s.data=[null,null,null,null,null,null,null,null,null,null,null];s.status="No data";s.basis="Not read yet.";});
+var adj=[0,0,0,0,0,0,0,0,0,0,0],synth=false;
+var notes=["","","","","","","","","","",""];
+var vals=[];
+var MINSRC=Math.max(1,Math.ceil(SOURCES.length*.75)),MIN_DAYS=14,SMIN=0,SMAX=MAX,HIST={},cal={n:0,sorted:[],ready:false},edges=null,db=null;
+function hhmm(d){return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+function clampn(x,a,b){x=Number(x);return isFinite(x)?Math.max(a,Math.min(b,x)):null;}
+// score of one day: sum of per-source contributions, weights renormalised over sources present
+function scoreOf(sv,a){
+  var ws=0;SOURCES.forEach(function(s){if(typeof sv[s.id]==="number")ws+=s.w;});
+  if(!ws)return null;
+  var t=a||0;SOURCES.forEach(function(s){var x=sv[s.id];if(typeof x==="number")t+=Math.round(SCALE*s.w/ws*x);});
+  return Math.max(0,Math.min(MAX,t));
+}
+function nsrcOf(sv){return SOURCES.filter(function(s){return typeof sv[s.id]==="number";}).length;}
+// Calibration: every recorded observed day with at least two sources joins the history.
+// A reading is classed by its percentile rank in that history (ties count half), so a long plateau reads as middling and a new extreme becomes the new high.
+function recalibrate(){
+  var vs=[];
+  Object.keys(HIST).forEach(function(k){var h=HIST[k];if(h.fc||nsrcOf(h.s)<MINSRC)return;var v=scoreOf(h.s,h.adj);if(v!==null)vs.push(v);});
+  vs.sort(function(a,b){return a-b;});
+  cal.sorted=vs;cal.n=vs.length;cal.ready=vs.length>=MIN_DAYS;
+  edges=cal.ready?[quant(.25),quant(.75),quant(.95)]:null;
+}
+function quant(p){var a=cal.sorted,x=(a.length-1)*p,lo=Math.floor(x),hi=Math.ceil(x);return a[lo]+(a[hi]-a[lo])*(x-lo);}
+function rankOf(v){var b=0,e=0;cal.sorted.forEach(function(x){if(x<v)b++;else if(x===v)e++;});return (b+e/2)/cal.sorted.length;}
+function setScale(){
+  var lo=Infinity,hi=-Infinity;
+  if(cal.ready){lo=cal.sorted[0];hi=cal.sorted[cal.n-1];}
+  vals.forEach(function(v){if(v!==null){lo=Math.min(lo,v);hi=Math.max(hi,v);}});
+  if(!cal.ready||!isFinite(lo)||hi-lo<10){SMIN=0;SMAX=MAX;return;}
+  var pad=(hi-lo)*.1;SMIN=Math.max(0,Math.floor(lo-pad));SMAX=Math.ceil(hi+pad);
+}
+function niceStep(r){var t=r/7,p=Math.pow(10,Math.floor(Math.log10(t))),f=t/p;return (f<1.5?1:f<3.5?2:f<7.5?5:10)*p;}
+function ticks(){var st=niceStep(SMAX-SMIN),out=[];for(var t=Math.ceil(SMIN/st)*st;t<=SMAX+1e-9;t+=st)out.push(Math.round(t*100)/100);return out;}
+function bandRects(){
+  if(!cal.ready)return[];
+  var cols=["var(--blue)","var(--green)","var(--yellow)","var(--red)"],pts=[SMIN,edges[0],edges[1],edges[2],SMAX],out=[];
+  for(var k=0;k<4;k++){var lo=Math.max(SMIN,Math.min(SMAX,pts[k])),hi=Math.max(SMIN,Math.min(SMAX,pts[k+1]));if(hi>lo)out.push([lo,hi,cols[k]]);}
+  return out;
+}
+function syncHist(){
+  dates.forEach(function(dt,i){
+    var sv={},any=false;SOURCES.forEach(function(x){sv[x.id]=x.data[i];if(x.data[i]!==null)any=true;});
+    if(!any)return;
+    var old=HIST[dt]||{};
+    HIST[dt]={date:dt,s:sv,adj:synth?adj[i]:0,syn:synth,note:synth?notes[i]:"",fc:i>TODAY,b:old.b,readAt:old.readAt};
+  });
+}
+function wsum(i){var t=0;SOURCES.forEach(function(s){if(s.data[i]!==null)t+=s.w;});return t;}
+function nsrc(i){return SOURCES.filter(function(s){return s.data[i]!==null;}).length;}
+function contrib(s,i){return s.data[i]===null?null:Math.round(SCALE*s.w/wsum(i)*s.data[i]);}
+function compute(){vals=days.map(function(_,i){var sv={};SOURCES.forEach(function(s){sv[s.id]=s.data[i];});return scoreOf(sv,synth?adj[i]:0);});}
+
+function band(v,i){
+  if(i!==undefined&&nsrc(i)<MINSRC)return["Partial data","var(--panel)"];
+  if(!cal.ready)return["Calibrating "+cal.n+"/"+MIN_DAYS,"var(--panel)"];
+  var r=rankOf(v);return r<.25?["Calm","var(--blue)"]:r<.75?["Stirring","var(--green)"]:r<.95?["Elevated","var(--yellow)"]:["Acute","var(--red)"];
+}
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+var REALM={trends:"Psyche",markets:"Matter",geomagnetic:"Heavens",lunar:"Moon",synth:"Event"};
+function arrowSvg(dir,col,n,conv,h){
+  var body;
+  if(dir==="flat")body='<polygon points="24,15 12,3 12,10 0,10 0,20 12,20 12,27" fill="'+col+'"/>';
+  else{
+    var g='<polygon points="12,0 24,13 16,13 16,24 8,24 8,13 0,13" fill="'+col+'"/>';
+    for(var k=0;k<n;k++)g+='<rect x="8" y="'+(15+3*k)+'" width="8" height="1.6" fill="var(--fg)"/>';
+    if(conv)g+='<polygon points="12,25.5 15.5,28 12,30.5 8.5,28" fill="var(--fg)"/>';
+    body=dir==="down"?'<g transform="translate(0,32) scale(1,-1)">'+g+'</g>':g;
+  }
+  return '<svg viewBox="0 0 24 32" width="'+(h*24/32)+'" height="'+h+'" aria-hidden="true">'+body+'</svg>';
+}
+// Meaning: direction = sign of change. Color = realm that moved the index most (Psyche, Matter, Heavens, Event). Notches = size. Diamond = every source moved the same way.
+function moveOf(i){
+  var d=dOf(i);if(d===null)return null;
+  if(Math.abs(d)<=2)return{dir:"flat",col:"var(--yellow)",n:0,conv:false,name:"Stasis"};
+  var sg=d>0?1:-1,best=null,bd=-1,same=0,tot=0;
+  SOURCES.forEach(function(s){var p=contrib(s,i),q=contrib(s,i-1);if(p===null||q===null)return;var x=p-q;tot++;if(x*sg>0){same++;if(x*sg>bd){bd=x*sg;best={k:s.id,col:s.color};}}});
+  if(synth){var y=adj[i]-adj[i-1];if(y*sg>0&&y*sg>bd){bd=y*sg;best={k:"synth",col:"var(--mag)"};}}
+  if(!best)best={k:"trends",col:"var(--red)"};
+  var ad=Math.abs(d),conv=tot>=2&&same===tot;
+  return{dir:sg>0?"up":"down",col:best.col,n:ad<6?1:ad<14?2:3,conv:conv,name:(sg>0?"Ascent":"Descent")+" through the "+REALM[best.k]+(conv?", convergent":"")};
+}
+function arrowFor(i,h){var m=moveOf(i);return m?'<span title="'+m.name+'">'+arrowSvg(m.dir,m.col,m.n,m.conv,h)+'</span>':"";}
+function srcArrow(x,col,h){var a=Math.abs(x);return a<2?arrowSvg("flat","var(--yellow)",0,false,h):arrowSvg(x>0?"up":"down",col,a<4?1:a<8?2:3,false,h);}
+var PATS={brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"]};
+var PAT={trends:"pt-brick",markets:"pt-g50",geomagnetic:"pt-hatch",lunar:"pt-cross",synth:"pt-dots"};
+(function(){
+  var sv=el("svg",{width:0,height:0,"aria-hidden":"true",style:"position:absolute"},document.body),df=el("defs",{},sv);
+  Object.keys(PATS).forEach(function(k){
+    var p=el("pattern",{id:"pt-"+k,width:8,height:8,patternUnits:"userSpaceOnUse"},df);
+    PATS[k].forEach(function(row,y){row.split("").forEach(function(ch,x){if(ch==="1")el("rect",{x:x*2,y:y*2,width:2,height:2,fill:"#000","shape-rendering":"crispEdges"},p);});});
+  });
+})();
+function patArrow(dir,pat){
+  var pts=dir==="up"?"12,1 23,13 16,13 16,23 8,23 8,13 1,13":dir==="down"?"12,23 23,11 16,11 16,1 8,1 8,11 1,11":"23,12 12,1 12,7 1,7 1,17 12,17 12,23";
+  return '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><polygon points="'+pts+'" fill="#fff"/><polygon points="'+pts+'" fill="url(#'+pat+')" stroke="#000" stroke-width="1.5" stroke-linejoin="miter"/></svg>';
+}
+function dOf(i){return i===0||vals[i]===null||vals[i-1]===null?null:vals[i]-vals[i-1];}
+
+// thermometer
+var ts=el("svg",{viewBox:"0 0 200 400","aria-label":"Jungometer"},document.getElementById("thermo"));
+var top=20,bot=380,tx=70,tw=44;
+function ty(v){v=Math.max(SMIN,Math.min(SMAX,v));return bot-(bot-top)*(v-SMIN)/(SMAX-SMIN);}
+var fill,ptr;
+function drawThermo(){
+  while(ts.firstChild)ts.removeChild(ts.firstChild);
+  el("rect",{x:tx-6,y:top-6,width:tw+12,height:bot-top+12,fill:"var(--fg)"},ts);
+  el("rect",{x:tx,y:top,width:tw,height:bot-top,fill:"var(--bg)"},ts);
+  bandRects().forEach(function(b){el("rect",{x:tx+tw+14,y:ty(b[1]),width:12,height:ty(b[0])-ty(b[1]),fill:b[2]},ts);});
+  ticks().forEach(function(t){
+    el("rect",{x:tx-32,y:ty(t)-1,width:20,height:2,fill:"var(--fg)"},ts);
+    var tt=el("text",{x:tx-36,y:ty(t)+5,"text-anchor":"end",fill:"var(--fg)","font-size":"14","font-weight":"700"},ts);tt.textContent=t;
+  });
+  fill=el("rect",{x:tx,y:ty(SMIN),width:tw,height:0,fill:"var(--fg)"},ts);
+  ptr=el("polygon",{points:"0,0 18,-10 18,10",fill:"var(--mag)",visibility:"hidden"},ts);
+}
+function drawLegend(){
+  var lg=document.getElementById("legend");lg.innerHTML="";
+  function add(t,bg,fg){var sp=document.createElement("span");sp.textContent=t;sp.style.background=bg;sp.style.color=fg;lg.appendChild(sp);}
+  if(!cal.ready){add("Calibrating: "+cal.n+" of "+MIN_DAYS+" recorded days","var(--panel)","var(--fg)");return;}
+  var e=edges.map(Math.round);
+  add("Calm to "+e[0],"var(--blue)","#000");if(e[1]>e[0])add("Stirring "+e[0]+" to "+e[1],"var(--green)","#000");if(e[2]>e[1])add("Elevated "+e[1]+" to "+e[2],"var(--yellow)","#000");add("Acute above "+e[2],"var(--red)","#000");
+}
+
+var strip=document.getElementById("strip"),btns=[],sel=TODAY,c=document.getElementById("chart");
+
+function drawStrip(){
+  strip.innerHTML="";btns=[];
+  days.forEach(function(d,i){
+    var b=document.createElement("button");b.className="day"+(i>TODAY?" fc":"");b.type="button";
+    var has=vals[i]!==null,bd=has?band(vals[i],i):["","var(--panel)"],lbl=i<TODAY?"Observed":i===TODAY?"Today":"Forecast";
+    b.innerHTML='<b>'+(i===TODAY?"Today":wdF.format(d))+'</b><small>'+mdF.format(d)+'</small><div class="v">'+(has?vals[i]+'<u>jungs</u>':'<span style="font-size:16px;color:var(--mute)">No data</span>')+'</div><div class="ar">'+arrowFor(i,32)+'</div><small>'+lbl+(has?', '+nsrc(i)+'/'+SOURCES.length:'')+'</small><div class="bar" style="background:'+bd[1]+'"></div>';
+    b.setAttribute("aria-pressed",i===sel);
+    b.onclick=function(){select(i);};
+    strip.appendChild(b);btns.push(b);
+  });
+}
+function drawChart(){
+  c.innerHTML="";
+  var W=Math.max(300,Math.round(c.parentNode.getBoundingClientRect().width-16)),H=Math.round(Math.max(230,Math.min(420,W*.46)));
+  c.setAttribute("viewBox","0 0 "+W+" "+H);
+  var X0=40,X1=W-20,CT=16,CB=H-36;
+  function cx(i){return X0+(X1-X0)*i/10;}
+  function cy(v){v=Math.max(SMIN,Math.min(SMAX,v));return CB-(CB-CT)*(v-SMIN)/(SMAX-SMIN);}
+  bandRects().forEach(function(b){el("rect",{x:X0,y:cy(b[1]),width:X1-X0,height:cy(b[0])-cy(b[1]),fill:b[2],opacity:".14"},c);});
+  ticks().forEach(function(g){el("rect",{x:X0,y:cy(g)-1,width:X1-X0,height:2,fill:"var(--fg)",opacity:".35"},c);var t=el("text",{x:X0-8,y:cy(g)+5,"text-anchor":"end",fill:"var(--fg)","font-size":"13","font-weight":"700"},c);t.textContent=g;});
+  el("rect",{x:cx(TODAY)-1,y:CT,width:2,height:CB-CT,fill:"var(--fg)"},c);
+  days.forEach(function(d,i){var t=el("text",{x:cx(i),y:CB+22,"text-anchor":"middle",fill:"var(--fg)","font-size":"13","font-weight":i===TODAY?"900":"500"},c);t.textContent=d.getUTCDate();});
+  var any=vals.some(function(v){return v!==null;});
+  if(!any){var m=el("text",{x:(X0+X1)/2,y:(CT+CB)/2,"text-anchor":"middle",fill:"var(--fg)","font-size":"28","font-weight":"900"},c);m.textContent="No data";return;}
+  function runs(a,z){var out=[],cur=[];for(var i=a;i<=z;i++){if(vals[i]===null){if(cur.length)out.push(cur);cur=[];}else cur.push(i);}if(cur.length)out.push(cur);return out;}
+  if(vals[TODAY]!==null){var up=[],lo=[];for(var i=TODAY;i<=10&&vals[i]!==null;i++){var u=(i-TODAY)*4;up.push(cx(i)+","+cy(Math.min(SMAX,vals[i]+u)));lo.unshift(cx(i)+","+cy(Math.max(SMIN,vals[i]-u)));}
+    if(up.length>1)el("polygon",{points:up.concat(lo).join(" "),fill:"var(--mag)",opacity:".25"},c);}
+  runs(0,TODAY).forEach(function(r){if(r.length>1)el("polyline",{points:r.map(function(i){return cx(i)+","+cy(vals[i]);}).join(" "),fill:"none",stroke:"var(--fg)","stroke-width":"5","stroke-linejoin":"miter"},c);});
+  runs(TODAY,10).forEach(function(r){if(r.length>1)el("polyline",{points:r.map(function(i){return cx(i)+","+cy(vals[i]);}).join(" "),fill:"none",stroke:"var(--mag)","stroke-width":"5","stroke-dasharray":"14 8","stroke-linejoin":"miter"},c);});
+  vals.forEach(function(v,i){if(v!==null)el("rect",{x:cx(i)-5,y:cy(v)-5,width:10,height:10,fill:i>TODAY?"var(--mag)":"var(--fg)"},c);});
+  if(vals[sel]!==null)el("rect",{x:cx(sel)-8,y:cy(vals[sel])-8,width:16,height:16,fill:"none",stroke:"var(--fg)","stroke-width":"4"},c);
+  var tl=el("text",{x:cx(TODAY)-8,y:CT+12,"text-anchor":"end",fill:"var(--mute)","font-size":"12","font-weight":"700"},c);tl.textContent="Observed";
+  var tr=el("text",{x:cx(TODAY)+8,y:CT+12,fill:"var(--mag)","font-size":"12","font-weight":"700"},c);tr.textContent="Forecast";
+}
+function drawSources(){
+  var box=document.getElementById("srcs");if(!box)return;box.innerHTML="";
+  SOURCES.forEach(function(s){
+    var r=document.createElement("div"),sw=document.createElement("i"),mid=document.createElement("span"),tg=document.createElement("span");
+    sw.style.background=s.color;
+    mid.textContent=s.name;
+    var sm=document.createElement("small");sm.textContent=s.basis;mid.appendChild(sm);
+    tg.className="stag";tg.textContent=s.status;
+    tg.style.background=s.status==="Live"?"var(--green)":s.status==="Partial"?"var(--yellow)":s.status==="Reading"?"var(--mag)":"var(--panel)";
+    if(s.status==="No data")tg.style.color="var(--fg)";
+    r.appendChild(sw);r.appendChild(mid);r.appendChild(tg);box.appendChild(r);
+  });
+}
+function select(i){
+  sel=i;var v=vals[i],has=v!==null,bd=has?band(v,i):["No data","var(--panel)"],dd=dOf(i);
+  btns.forEach(function(b,k){b.setAttribute("aria-pressed",k===i);});
+  document.getElementById("big").textContent=has?v:"\u2014";
+  var tag=document.getElementById("band");tag.textContent=bd[0];tag.style.background=bd[1];tag.style.color=has&&bd[1]!=="var(--panel)"?"#000":"var(--fg)";
+  document.getElementById("delta").innerHTML=dd===null?"":arrowFor(i,44)+"<span>"+(dd>0?"+":"")+dd+" jungs vs previous day. "+moveOf(i).name+"</span>";
+  document.getElementById("state").textContent=longF.format(days[i])+", "+(i<TODAY?"observed":i===TODAY?"today":"forecast")+(has?", "+nsrc(i)+" of "+SOURCES.length+" sources":"")+(has&&cal.ready&&nsrc(i)>=MINSRC?", above "+Math.round(rankOf(v)*100)+"% of "+cal.n+" recorded days":"");
+  document.getElementById("dispatch").textContent=notes[i]||"";
+  document.getElementById("dispatch").style.display=notes[i]?"block":"none";
+    var box=document.getElementById("drv");box.innerHTML="";
+  var rows=SOURCES.map(function(s){var v=contrib(s,i),p=i?contrib(s,i-1):null;var dl=v===null||p===null?0:v-p;return{name:s.name,pat:PAT[s.id],n:v===null?0:Math.abs(v),dir:Math.abs(dl)<2?"flat":dl>0?"up":"down"};});
+  if(synth)rows.push({name:"LLM synthesis",pat:PAT.synth,n:Math.abs(adj[i]),dir:adj[i]>0?"up":"down"});
+  rows.forEach(function(r){
+    if(!r.n)return;
+    var blk=document.createElement("div");blk.className="blk";blk.setAttribute("role","img");
+    blk.setAttribute("aria-label",r.name+": "+r.n+" jungs, "+(r.dir==="up"?"rising":r.dir==="down"?"falling":"steady"));
+    blk.innerHTML=new Array(Math.min(r.n,70)+1).join(patArrow(r.dir,r.pat));
+    box.appendChild(blk);
+  });
+  if(!box.children.length)box.textContent="No data";
+  fill.setAttribute("y",has?ty(v):ty(0));fill.setAttribute("height",has?bot-ty(v):0);fill.setAttribute("fill",has&&bd[1]!=="var(--panel)"?bd[1]:"var(--fg)");
+  ptr.setAttribute("visibility",has?"visible":"hidden");
+  if(has)ptr.setAttribute("transform","translate("+(tx+tw+34)+","+ty(v)+")");
+  drawChart();
+}
+var rq=0;window.addEventListener("resize",function(){cancelAnimationFrame(rq);rq=requestAnimationFrame(drawChart);});
+function render(){compute();syncHist();recalibrate();setScale();drawThermo();drawStrip();drawLegend();drawSources();select(sel);}
+
+function setStatus(t){document.getElementById("status").textContent=t;}
+function hhmmu(d){return String(d.getUTCHours()).padStart(2,"0")+":"+String(d.getUTCMinutes()).padStart(2,"0");}
+function cleanDoc(dt,x){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||!x||!x.s||typeof x.s!=="object")return null;
+  var sv={};SOURCES.forEach(function(s){var v=x.s[s.id];sv[s.id]=typeof v==="number"?clampn(v,0,100):null;});
+  return{date:dt,s:sv,adj:0,syn:false,note:"",fc:x.fc===true};
+}
+var UPDATED=null;
+function loadHistory(){
+  return fetch("history.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("http");return r.json();}).then(function(j){
+    var dd=(j&&j.days)||{};
+    Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h)HIST[dt]=h;});
+    UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;
+    dates.forEach(function(dt,i){
+      var h=HIST[dt];if(!h||(i<=TODAY&&h.fc))return;
+      SOURCES.forEach(function(s){s.data[i]=h.s[s.id];});
+    });
+  });
+}
+render();
+loadHistory().then(function(){
+  render();
+  setStatus(UPDATED&&!isNaN(UPDATED)?"Updated "+iso(UPDATED)+" "+hhmmu(UPDATED)+" UTC. "+cal.n+" days recorded.":"No data yet. The daily job has not run.");
+}).catch(function(){render();setStatus("No data. history.json could not be loaded.");});
+})();
+</script>
+</body>
+</html>
