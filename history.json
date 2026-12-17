@@ -1,5 +1,5 @@
 {
-"updated":"2026-12-17T13:18:07.810Z",
+"updated":"2026-12-17T22:11:35.612Z",
 "sources":{"trends":{"name":"Public attention","basis":"English Wikipedia daily human views of Synchronicity, Coincidence, Deja vu and Carl Jung, as a share of the trailing 90-day peak (100 = peak). Data lags one day."},"markets":{"name":"Market volatility","basis":"Cboe VIX daily close, 10 maps to 0 and 40 maps to 100. Trading days only. No forecast."},"geomagnetic":{"name":"Geomagnetic","basis":"NOAA SWPC planetary Kp, mean of 3-hour values per UTC day, 0-9 mapped to 0-100. Observed plus NOAA 3-day forecast."},"lunar":{"name":"Lunar","basis":"Closeness to new or full moon at 12:00 UTC from the mean synodic cycle, 100 at the exact moment. Computed, so it covers every day."}},
 "days":{
   "2026-12-07":{"s":{"trends":64,"markets":44,"geomagnetic":null,"lunar":74},"fc":false,"m":{"p":0.59,"d":0.071}},
@@ -12,7 +12,7 @@
   "2026-12-14":{"s":{"trends":60,"markets":49,"geomagnetic":27,"lunar":32},"fc":false,"m":{"p":0.545,"d":0.604}},
   "2026-12-15":{"s":{"trends":63,"markets":51,"geomagnetic":31,"lunar":18},"fc":false,"m":{"p":0.661,"d":0.384}},
   "2026-12-16":{"s":{"trends":57,"markets":46,"geomagnetic":21,"lunar":4},"fc":false,"m":{"p":0.788,"d":0.182}},
-  "2026-12-17":{"s":{"trends":null,"markets":null,"geomagnetic":21,"lunar":9},"fc":false,"m":{"p":0.912,"d":0.953}},
+  "2026-12-17":{"s":{"trends":null,"markets":null,"geomagnetic":15,"lunar":9},"fc":false,"m":{"p":0.912,"d":0.953}},
   "2026-12-18":{"s":{"trends":null,"markets":null,"geomagnetic":26,"lunar":23},"fc":true,"m":{"p":0.066,"d":0.762}},
   "2026-12-19":{"s":{"trends":null,"markets":null,"geomagnetic":26,"lunar":36},"fc":true,"m":{"p":0.193,"d":0.565}},
   "2026-12-20":{"s":{"trends":null,"markets":null,"geomagnetic":null,"lunar":50},"fc":true,"m":{"p":0.327,"d":0.341}},
