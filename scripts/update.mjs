@@ -119,7 +119,43 @@ async function lunar() {
   return out;
 }
 
+// ---- Phobos and Deimos: JPL Horizons ---------------------------------------
+// Phase as seen from Mars, 0 = new (moon between Mars and Sun), 0.5 = full, 0.75 = last quarter.
+async function horizons(command) {
+  const q = new URLSearchParams({
+    format: "text", COMMAND: `'${command}'`, OBJ_DATA: "'NO'", MAKE_EPHEM: "'YES'", EPHEM_TYPE: "'VECTORS'",
+    CENTER: "'500@499'", START_TIME: `'${dates[0]} 12:00'`, STOP_TIME: `'${dates[dates.length - 1]} 12:00'`,
+    STEP_SIZE: "'1 d'", VEC_TABLE: "'2'", CSV_FORMAT: "'YES'", OUT_UNITS: "'KM-S'"
+  });
+  const t = await get("https://ssd.jpl.nasa.gov/api/horizons.api?" + q, "text");
+  const a = t ? t.indexOf("$$SOE") : -1, b = t ? t.indexOf("$$EOE") : -1;
+  if (a < 0 || b < a) throw new Error(`Horizons ${command}: no ephemeris block (${String(t).slice(0, 100).replace(/\s+/g, " ")})`);
+  const out = new Map();
+  for (const ln of t.slice(a + 5, b).trim().split(/\r?\n/)) {
+    const c = ln.split(",").map(x => x.trim()), jd = parseFloat(c[0]), v = c.slice(2, 8).map(parseFloat);
+    if (isFinite(jd) && v.length === 6 && v.every(isFinite)) out.set(iso((jd - 2440587.5) * DAY), v);
+  }
+  return out;
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export function moonPhase(m, sun) { // m: moon state from Mars [x,y,z,vx,vy,vz]; sun: Sun state from Mars
+  const r = m.slice(0, 3), v = m.slice(3), u = sun.slice(0, 3);
+  const psi = Math.acos(clamp(dot(r, u) / (Math.hypot(...r) * Math.hypot(...u)), -1, 1)); // 0..pi
+  const waxing = dot(cross(u, r), cross(r, v)) > 0; // ahead of the Sun in the direction of motion
+  const f = psi / (2 * Math.PI);
+  return Math.round((waxing ? f : 1 - f) * 1000) / 1000;
+}
+async function marsMoons() {
+  const [sun, ph, de] = await Promise.all([horizons("10"), horizons("401"), horizons("402")]);
+  const out = new Map();
+  for (const d of dates) if (sun.has(d) && ph.has(d) && de.has(d)) out.set(d, {p: moonPhase(ph.get(d), sun.get(d)), d: moonPhase(de.get(d), sun.get(d))});
+  if (!out.size) throw new Error("no Mars moon phases");
+  return out;
+}
+
 // ---- Merge ----------------------------------------------------------------
+if (process.env.JUNG_TEST_IMPORT) { /* exported helpers only */ } else {
 const old = JSON.parse(await readFile(FILE, "utf8").catch(() => '{"days":{}}'));
 const days = old.days || {};
 const fns = {trends: attention, markets, geomagnetic, lunar}, ids = Object.keys(fns), res = {};
@@ -128,6 +164,8 @@ for (const id of ids) {
   try { res[id] = await fns[id](); if (id !== "lunar") netOk++; console.log(`${id}: ${res[id].size} dates`); }
   catch (e) { res[id] = new Map(); console.log(`::warning::${id} failed: ${e.message}`); }
 }
+let mm = new Map();
+try { mm = await marsMoons(); console.log(`moons: ${mm.size} dates`); } catch (e) { console.log(`::warning::moons failed: ${e.message}`); }
 if (!netOk) { console.error("No network source could be read. history.json left unchanged."); process.exit(1); }
 
 const todayIso = iso(today), freezeBefore = iso(today - FREEZE_DAYS * DAY);
@@ -137,10 +175,12 @@ for (const d of dates) {
     const nv = res[id].get(d) ?? null, ov = prev && prev.s && prev.s[id] != null ? prev.s[id] : null;
     s[id] = fc ? nv : nv == null ? ov : (ov != null && d <= freezeBefore ? ov : nv); // old observed days are frozen
   }
-  if (ids.every(id => s[id] == null)) { delete days[d]; continue; }
-  days[d] = {s, fc};
+  const m = mm.get(d) || (prev && prev.m) || null;
+  if (ids.every(id => s[id] == null) && !m) { delete days[d]; continue; }
+  days[d] = m ? {s, fc, m} : {s, fc};
 }
 const keys = Object.keys(days).sort();
 const body = keys.map(k => `  ${JSON.stringify(k)}:${JSON.stringify(days[k])}`).join(",\n");
 await writeFile(FILE, `{\n"updated":${JSON.stringify(new Date().toISOString())},\n"sources":${JSON.stringify(SOURCES)},\n"days":{\n${body}\n}\n}\n`);
 console.log(`history.json: ${keys.length} days`);
+}
