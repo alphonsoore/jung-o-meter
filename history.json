@@ -1,5 +1,5 @@
 {
-"updated":"2026-12-16T17:20:38.661Z",
+"updated":"2026-12-17T00:13:33.526Z",
 "sources":{"trends":{"name":"Public attention","basis":"English Wikipedia daily human views of Synchronicity, Coincidence, Deja vu and Carl Jung, as a share of the trailing 90-day peak (100 = peak). Data lags one day."},"markets":{"name":"Market volatility","basis":"Cboe VIX daily close, 10 maps to 0 and 40 maps to 100. Trading days only. No forecast."},"geomagnetic":{"name":"Geomagnetic","basis":"NOAA SWPC planetary Kp, mean of 3-hour values per UTC day, 0-9 mapped to 0-100. Observed plus NOAA 3-day forecast."},"lunar":{"name":"Lunar","basis":"Closeness to new or full moon at 12:00 UTC from the mean synodic cycle, 100 at the exact moment. Computed, so it covers every day."}},
 "days":{
   "2025-12-16":{"s":{"trends":81,"markets":22,"geomagnetic":null,"lunar":52},"fc":false},
@@ -367,11 +367,12 @@
   "2026-12-13":{"s":{"trends":58,"markets":null,"geomagnetic":6,"lunar":45},"fc":false},
   "2026-12-14":{"s":{"trends":60,"markets":49,"geomagnetic":27,"lunar":32},"fc":false},
   "2026-12-15":{"s":{"trends":63,"markets":51,"geomagnetic":31,"lunar":18},"fc":false},
-  "2026-12-16":{"s":{"trends":null,"markets":null,"geomagnetic":23,"lunar":4},"fc":false},
-  "2026-12-17":{"s":{"trends":null,"markets":null,"geomagnetic":29,"lunar":9},"fc":true},
+  "2026-12-16":{"s":{"trends":null,"markets":null,"geomagnetic":21,"lunar":4},"fc":false},
+  "2026-12-17":{"s":{"trends":null,"markets":null,"geomagnetic":29,"lunar":9},"fc":false},
   "2026-12-18":{"s":{"trends":null,"markets":null,"geomagnetic":26,"lunar":23},"fc":true},
-  "2026-12-19":{"s":{"trends":null,"markets":null,"geomagnetic":null,"lunar":36},"fc":true},
+  "2026-12-19":{"s":{"trends":null,"markets":null,"geomagnetic":24,"lunar":36},"fc":true},
   "2026-12-20":{"s":{"trends":null,"markets":null,"geomagnetic":null,"lunar":50},"fc":true},
-  "2026-12-21":{"s":{"trends":null,"markets":null,"geomagnetic":null,"lunar":63},"fc":true}
+  "2026-12-21":{"s":{"trends":null,"markets":null,"geomagnetic":null,"lunar":63},"fc":true},
+  "2026-12-22":{"s":{"trends":null,"markets":null,"geomagnetic":null,"lunar":77},"fc":true}
 }
 }
