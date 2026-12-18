@@ -1,0 +1,17 @@
+import fs from "node:fs";import os from "node:os";import path from "node:path";
+const HF=path.join(os.tmpdir(),"jung-test-history.json");
+const {calls}=await import("./mock-feeds-aligned.mjs");
+process.env.HISTORY_FILE=HF;process.env.BACKFILL_DAYS=process.argv[2]||"200";process.env.GITHUB_REPOSITORY="o/r";
+fs.writeFileSync(HF,'{"days":{}}');
+console.time("job");
+await import("../scripts/update.mjs");
+console.timeEnd("job");
+const j=JSON.parse(fs.readFileSync(HF,"utf8"));const ks=Object.keys(j.days).sort();
+const sc=ks.filter(k=>j.days[k].j!=null&&!j.days[k].fc);const bits=sc.map(k=>j.days[k].j/12);
+const mean=bits.reduce((a,b)=>a+b,0)/bits.length, p05=bits.filter(b=>b>-Math.log2(.05)).length/bits.length, p01=bits.filter(b=>b>-Math.log2(.01)).length/bits.length;
+console.log("scored observed days:",sc.length,"mean bits",mean.toFixed(2),"(null expectation 1.44)  P(p<.05)=",p05.toFixed(3),"P(p<.01)=",p01.toFixed(3));
+const t=ks[ks.length-6];console.log("today:",JSON.stringify(j.days[t]).slice(0,700));
+const kc={};for(const k of sc)kc[j.days[k].k]=(kc[j.days[k].k]||0)+1;console.log("clusters per day:",JSON.stringify(kc));
+const ctl=sc.map(k=>j.days[k].ctl).filter(x=>x!=null);console.log("laplace control (mock orbits are not resonant, expect large):",ctl.slice(0,3));
+const nc=sc.map(k=>j.days[k].nc);console.log("negative control mean bits",(nc.reduce((a,b)=>a+b,0)/nc.length).toFixed(2));
+console.log("feeds called:",Object.keys(calls).length);
