@@ -105,33 +105,31 @@ var dates=days.map(iso);
 var wdF=new Intl.DateTimeFormat(undefined,{weekday:"short",timeZone:"UTC"}),mdF=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",timeZone:"UTC"});
 var longF=new Intl.DateTimeFormat(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric",timeZone:"UTC"});
 
-// Source registry: add an entry to add a source. w = weight, scale text tells the reader how to map to 0-100.
-var SOURCES=[
- {id:"trends",name:"Public attention",w:.35,color:"var(--red)"},
- {id:"markets",name:"Market volatility",w:.25,color:"var(--blue)"},
- {id:"geomagnetic",name:"Geomagnetic",w:.20,color:"var(--green)"},
- {id:"lunar",name:"Lunar",w:.20,color:"var(--orange)"}
+// Clusters: groups of phenomena that share a cause. Each carries a color and a pattern. Their order is fixed.
+var CLUSTERS=[
+ {id:"phase",name:"Phase concordance",color:"var(--yellow)",pat:"pt-brick"},
+ {id:"calendar",name:"Calendar",color:"var(--mag)",pat:"pt-cross"},
+ {id:"attention",name:"Attention",color:"var(--red)",pat:"pt-g50"},
+ {id:"space",name:"Space weather",color:"var(--green)",pat:"pt-hatch"},
+ {id:"flares",name:"Solar flares",color:"var(--orange)",pat:"pt-dots"},
+ {id:"quakes",name:"Earthquakes",color:"var(--blue)",pat:"pt-hlines"},
+ {id:"neo",name:"Near-Earth objects",color:"var(--yellow)",pat:"pt-vlines"},
+ {id:"coincide",name:"Event coincidence",color:"var(--red)",pat:"pt-zig"},
+ {id:"markets",name:"Markets",color:"var(--blue)",pat:"pt-grid"},
+ {id:"weather",name:"Weather",color:"var(--green)",pat:"pt-g75"},
+ {id:"culture",name:"Culture",color:"var(--mag)",pat:"pt-diag2"},
+ {id:"digits",name:"Digits",color:"var(--orange)",pat:"pt-sparse"}
 ];
-SOURCES.forEach(function(s){s.data=[null,null,null,null,null,null,null,null,null,null,null];s.status="No data";s.basis="Not read yet.";});
-var adj=[0,0,0,0,0,0,0,0,0,0,0],synth=false;
 var notes=["","","","","","","","","","",""];
 var vals=[];
-var MINSRC=Math.max(1,Math.ceil(SOURCES.length*.75)),MIN_DAYS=12,SMIN=0,SMAX=MAX,HIST={},cal={n:0,sorted:[],ready:false},edges=null,db=null;
+var MIN_DAYS=12,SMIN=0,SMAX=MAX,HIST={},cal={n:0,sorted:[],ready:false},edges=null;
 function hhmm(d){return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
 function clampn(x,a,b){x=Number(x);return isFinite(x)?Math.max(a,Math.min(b,x)):null;}
-// score of one day: sum of per-source contributions, weights renormalised over sources present
-function scoreOf(sv,a){
-  var ws=0;SOURCES.forEach(function(s){if(typeof sv[s.id]==="number")ws+=s.w;});
-  if(!ws)return null;
-  var t=a||0;SOURCES.forEach(function(s){var x=sv[s.id];if(typeof x==="number")t+=Math.round(SCALE*s.w/ws*x);});
-  return Math.max(0,Math.min(MAX,t));
-}
-function nsrcOf(sv){return SOURCES.filter(function(s){return typeof sv[s.id]==="number";}).length;}
-// Calibration: every recorded observed day with at least two sources joins the history.
+// Calibration: every recorded observed day with a score joins the history.
 // A reading is classed by its percentile rank in that history (ties count half), so a long plateau reads as middling and a new extreme becomes the new high.
 function recalibrate(){
   var vs=[];
-  Object.keys(HIST).forEach(function(k){var h=HIST[k];if(h.fc||nsrcOf(h.s)<MINSRC)return;var v=scoreOf(h.s,h.adj);if(v!==null)vs.push(v);});
+  Object.keys(HIST).forEach(function(k){var h=HIST[k];if(h.fc||h.j==null)return;vs.push(h.j);});
   vs.sort(function(a,b){return a-b;});
   cal.sorted=vs;cal.n=vs.length;cal.ready=vs.length>=MIN_DAYS;
   edges=cal.ready?[quant(3/12),quant(8/12),quant(11/12)]:null;
@@ -168,25 +166,14 @@ function bandRects(){
   for(var k=0;k<4;k++){var lo=Math.max(SMIN,Math.min(SMAX,pts[k])),hi=Math.max(SMIN,Math.min(SMAX,pts[k+1]));if(hi>lo)out.push([lo,hi,cols[k]]);}
   return out;
 }
-function syncHist(){
-  dates.forEach(function(dt,i){
-    var sv={},any=false;SOURCES.forEach(function(x){sv[x.id]=x.data[i];if(x.data[i]!==null)any=true;});
-    if(!any)return;
-    var old=HIST[dt]||{};
-    HIST[dt]={date:dt,s:sv,adj:synth?adj[i]:0,syn:synth,note:synth?notes[i]:"",fc:i>TODAY,b:old.b,readAt:old.readAt,m:old.m};
-  });
-}
-function wsum(i){var t=0;SOURCES.forEach(function(s){if(s.data[i]!==null)t+=s.w;});return t;}
-function nsrc(i){return SOURCES.filter(function(s){return s.data[i]!==null;}).length;}
-function contrib(s,i){return s.data[i]===null?null:Math.round(SCALE*s.w/wsum(i)*s.data[i]);}
-function compute(){vals=days.map(function(_,i){var sv={};SOURCES.forEach(function(s){sv[s.id]=s.data[i];});return scoreOf(sv,synth?adj[i]:0);});}
-
+function dayJ(i){var h=HIST[dates[i]];if(!h||h.j==null||(i<=TODAY&&h.fc))return null;return h.j;}
+function share(i,id){var h=HIST[dates[i]];if(!h||h.j==null||(i<=TODAY&&h.fc)||!h.c||h.c[id]==null)return null;return h.c[id];}
+function compute(){vals=days.map(function(_,i){return dayJ(i);});}
 function band(v,i){
-  if(!cal.ready||(i!==undefined&&nsrc(i)<MINSRC))return["","ghost"];
+  if(!cal.ready||v==null)return["","ghost"];
   var r=rankOf(v);return r<3/12?["Latent","var(--blue)"]:r<8/12?["Constellating","var(--green)"]:r<11/12?["Numinous","var(--yellow)"]:["Synchronistic","var(--red)"];
 }
 function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
-var REALM={trends:"Psyche",markets:"Matter",geomagnetic:"Heavens",lunar:"Moon",synth:"Event"};
 function arrowSvg(dir,col,n,conv,h){
   var body;
   if(dir==="flat")body='<polygon points="24,15 12,3 12,10 0,10 0,20 12,20 12,27" fill="'+col+'"/>';
@@ -202,17 +189,15 @@ function arrowSvg(dir,col,n,conv,h){
 function moveOf(i){
   var d=dOf(i);if(d===null)return null;
   if(Math.abs(d)<=2)return{dir:"flat",col:"var(--yellow)",n:0,conv:false,name:"Stasis"};
-  var sg=d>0?1:-1,best=null,bd=-1,same=0,tot=0;
-  SOURCES.forEach(function(s){var p=contrib(s,i),q=contrib(s,i-1);if(p===null||q===null)return;var x=p-q;tot++;if(x*sg>0){same++;if(x*sg>bd){bd=x*sg;best={k:s.id,col:s.color};}}});
-  if(synth){var y=adj[i]-adj[i-1];if(y*sg>0&&y*sg>bd){bd=y*sg;best={k:"synth",col:"var(--mag)"};}}
-  if(!best)best={k:"trends",col:"var(--red)"};
-  var ad=Math.abs(d),conv=tot>=2&&same===tot;
-  return{dir:sg>0?"up":"down",col:best.col,n:ad<6?1:ad<14?2:3,conv:conv,name:(sg>0?"Ascent":"Descent")+" through the "+REALM[best.k]+(conv?", convergent":"")};
+  var sg=d>0?1:-1,best=null,bd=0,same=0,tot=0;
+  CLUSTERS.forEach(function(c){var p=share(i,c.id),q=share(i-1,c.id);if(p===null||q===null)return;var x=p-q;if(x===0)return;tot++;if(x*sg>0){same++;if(x*sg>bd){bd=x*sg;best=c;}}});
+  if(!best)best=CLUSTERS[0];
+  var ad=Math.abs(d),conv=tot>=3&&same===tot;
+  return{dir:sg>0?"up":"down",col:best.color,n:ad<6?1:ad<14?2:3,conv:conv,name:(sg>0?"Ascent":"Descent")+" through "+best.name+(conv?", convergent":"")};
 }
 function arrowFor(i,h){var m=moveOf(i);return m?'<span role="img" aria-label="'+m.name+'">'+arrowSvg(m.dir,m.col,m.n,m.conv,h)+'</span>':"";}
 function srcArrow(x,col,h){var a=Math.abs(x);return a<2?arrowSvg("flat","var(--yellow)",0,false,h):arrowSvg(x>0?"up":"down",col,a<4?1:a<8?2:3,false,h);}
-var PATS={brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"]};
-var PAT={trends:"pt-brick",markets:"pt-g50",geomagnetic:"pt-hatch",lunar:"pt-cross",synth:"pt-dots"};
+var PATS={brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"],hlines:["1111","0000","1111","0000"],vlines:["1010","1010","1010","1010"],zig:["1100","0110","0011","1001"],grid:["1111","1000","1000","1000"],g75:["0111","1111","1101","1111"],diag2:["0001","0010","0100","1000"],sparse:["1000","0000","0000","0010"]};
 (function(){
   var sv=el("svg",{width:0,height:0,"aria-hidden":"true",style:"position:absolute"},document.body),df=el("defs",{},sv);
   Object.keys(PATS).forEach(function(k){
@@ -244,7 +229,7 @@ function phaseSvg(ph,col,frame){
 }
 function drawMoons(i){
   var h=HIST[dates[i]],m=h&&h.m;
-  document.getElementById("moons").innerHTML=phaseSvg(moonPhase(days[i]),"var(--yellow)",0)+phaseSvg(m&&m.p!=null?m.p:null,"var(--red)",1)+phaseSvg(m&&m.d!=null?m.d:null,"var(--blue)",2);
+  document.getElementById("moons").innerHTML=phaseSvg(m&&m.l!=null?m.l:moonPhase(days[i]),"var(--yellow)",0)+phaseSvg(m&&m.p!=null?m.p:null,"var(--red)",1)+phaseSvg(m&&m.d!=null?m.d:null,"var(--blue)",2);
 }
 function dOf(i){return i===0||vals[i]===null||vals[i-1]===null?null:vals[i]-vals[i-1];}
 
@@ -332,19 +317,6 @@ function drawChart(){
   vals.forEach(function(v,i){if(v!==null)el("rect",{x:cx(i)-3.5,y:cy(v)-3.5,width:7,height:7,fill:i>TODAY?"var(--mag)":"var(--fg)"},c);});
   if(vals[sel]!==null)el("rect",{x:cx(sel)-7,y:cy(vals[sel])-7,width:14,height:14,fill:"none",stroke:"var(--fg)","stroke-width":1.5},c);
 }
-function drawSources(){
-  var box=document.getElementById("srcs");if(!box)return;box.innerHTML="";
-  SOURCES.forEach(function(s){
-    var r=document.createElement("div"),sw=document.createElement("i"),mid=document.createElement("span"),tg=document.createElement("span");
-    sw.style.background=s.color;
-    mid.textContent=s.name;
-    var sm=document.createElement("small");sm.textContent=s.basis;mid.appendChild(sm);
-    tg.className="stag";tg.textContent=s.status;
-    tg.style.background=s.status==="Live"?"var(--green)":s.status==="Partial"?"var(--yellow)":s.status==="Reading"?"var(--mag)":"var(--panel)";
-    if(s.status==="No data")tg.style.color="var(--fg)";
-    r.appendChild(sw);r.appendChild(mid);r.appendChild(tg);box.appendChild(r);
-  });
-}
 function fitArrows(){
   var box=document.getElementById("drv");
   for(var z=56;z>=6;z-=2){box.style.setProperty("--as",z+"px");if(box.scrollHeight<=box.clientHeight+1&&box.scrollWidth<=box.clientWidth+1)break;}
@@ -356,12 +328,11 @@ function select(i){
   var tag=document.getElementById("band");
   if(gh){tag.className="tag ghost";tag.innerHTML="&nbsp;";tag.style.background="";tag.style.color="";}else{tag.className="tag";tag.textContent=bd[0];tag.style.background=bd[1];tag.style.color="#000";}
   document.getElementById("delta").innerHTML=dd===null?"":arrowFor(i,44);
-  document.getElementById("state").textContent=longF.format(days[i])+", "+(i<TODAY?"observed":i===TODAY?"today":"forecast")+(has&&cal.ready&&nsrc(i)>=MINSRC?", above "+Math.round(rankOf(v)*100)+"% of "+cal.n+" recorded days":"");
+  document.getElementById("state").textContent=longF.format(days[i])+", "+(i<TODAY?"observed":i===TODAY?"today":"forecast")+(has&&cal.ready?", above "+Math.round(rankOf(v)*100)+"% of "+cal.n+" recorded days":"");
   document.getElementById("dispatch").textContent=notes[i]||"";
   document.getElementById("dispatch").style.display=notes[i]?"block":"none";
     var box=document.getElementById("drv");box.innerHTML="";
-  var rows=SOURCES.map(function(s){var v=contrib(s,i),p=i?contrib(s,i-1):null;var dl=v===null||p===null?0:v-p;return{name:s.name,pat:PAT[s.id],ghost:v===null,n:v===null?0:Math.abs(v),dir:Math.abs(dl)<2?"flat":dl>0?"up":"down"};});
-  if(synth)rows.push({name:"LLM synthesis",pat:PAT.synth,n:Math.abs(adj[i]),dir:adj[i]>0?"up":"down"});
+  var rows=CLUSTERS.map(function(c){var v=share(i,c.id),p=i?share(i-1,c.id):null;var dl=v===null||p===null?0:v-p;return{name:c.name,pat:c.pat,ghost:v===null,n:v===null?0:v,dir:Math.abs(dl)<2?"flat":dl>0?"up":"down"};});
   rows.forEach(function(r){
     if(!r.n&&!r.ghost)return;
     var blk=document.createElement("div");blk.className="blk";blk.setAttribute("role","img");
@@ -380,15 +351,16 @@ function select(i){
   drawChart();
 }
 var rq=0;window.addEventListener("resize",function(){cancelAnimationFrame(rq);rq=requestAnimationFrame(function(){drawThermo();select(sel);});});
-function render(){compute();syncHist();recalibrate();setScale();drawThermo();drawStrip();drawLegend();drawSources();select(sel);}
+function render(){compute();recalibrate();setScale();drawThermo();drawStrip();drawLegend();select(sel);}
 
 function setStatus(t){document.getElementById("status").textContent=t;}
 function hhmmu(d){return String(d.getUTCHours()).padStart(2,"0")+":"+String(d.getUTCMinutes()).padStart(2,"0");}
 function cleanDoc(dt,x){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||!x||!x.s||typeof x.s!=="object")return null;
-  var sv={};SOURCES.forEach(function(s){var v=x.s[s.id];sv[s.id]=typeof v==="number"?clampn(v,0,100):null;});
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||!x||typeof x!=="object")return null;
+  var j=x.j==null?null:clampn(x.j,0,144),c={};
+  if(x.c&&typeof x.c==="object")CLUSTERS.forEach(function(k){var v=x.c[k.id];if(typeof v==="number")c[k.id]=clampn(v,0,144);});
   var ph=function(v){return typeof v==="number"&&v>=0&&v<1?v:null;};
-  return{date:dt,s:sv,adj:0,syn:false,note:"",fc:x.fc===true,m:x.m&&typeof x.m==="object"?{p:ph(x.m.p),d:ph(x.m.d)}:null};
+  return{date:dt,j:j,c:c,fc:x.fc===true,m:x.m&&typeof x.m==="object"?{l:ph(x.m.l),p:ph(x.m.p),d:ph(x.m.d)}:null};
 }
 var UPDATED=null;
 function loadHistory(){
@@ -396,10 +368,6 @@ function loadHistory(){
     var dd=(j&&j.days)||{};
     Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h)HIST[dt]=h;});
     UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;
-    dates.forEach(function(dt,i){
-      var h=HIST[dt];if(!h||(i<=TODAY&&h.fc))return;
-      SOURCES.forEach(function(s){s.data[i]=h.s[s.id];});
-    });
   });
 }
 render();

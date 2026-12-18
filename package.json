@@ -1,0 +1,10 @@
+{
+  "name": "jung-o-meter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/stats.test.mjs && node test/e2e.test.mjs 200 && node test/aligned.test.mjs 120",
+    "update": "node scripts/update.mjs"
+  },
+  "engines": {"node": ">=20"}
+}
