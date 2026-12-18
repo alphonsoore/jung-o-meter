@@ -70,6 +70,27 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .legend i{font-style:normal;font-weight:700;margin-left:.5em}
 @media (max-width:560px){.legend i{display:none}}
 .status{grid-area:st;justify-self:end;align-self:center;color:var(--mute);font-size:clamp(9px,min(1.1vw,1.6vh),12px);margin:0;text-align:right}
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.calbtn{all:unset;cursor:pointer;border:1px solid var(--fg);padding:.25em .9em;font-weight:900;color:var(--fg);font-size:clamp(10px,min(1.3vw,1.8vh),13px)}
+.calbtn:focus-visible,.pop-x:focus-visible,.cc:focus-visible{outline:2px solid var(--mag);outline-offset:1px}
+.pop{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center}
+.pop[hidden]{display:none}
+.pop-panel{background:var(--bg);color:var(--fg);border:1px solid var(--fg);width:min(92vw,320px);max-height:min(72vh,520px);max-height:min(72dvh,520px);display:flex;flex-direction:column}
+.pop-head{display:flex;justify-content:flex-end;border-bottom:1px solid var(--fg)}
+.pop-x{all:unset;cursor:pointer;padding:2px 14px;font-size:22px;line-height:1.3;font-weight:900}
+.pop-body{overflow:auto;padding:10px 12px;flex:1;min-height:0}
+.mo{margin-bottom:14px}.mo h3{margin:0 0 4px;font-size:12px;font-weight:900}
+.cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cc{all:unset;box-sizing:border-box;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;background:var(--panel);cursor:pointer}
+.cc.gh{background:none;border:1px dotted var(--fg);color:var(--fg)}
+.cc.fc:not(.gh){background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--bg) 4px 7px)}
+.cc.td{outline:2px solid var(--fg);outline-offset:-2px}
+.cc.sel{outline:2px solid var(--mag);outline-offset:-2px}
+.pop-read{border-top:1px solid var(--fg);padding:8px 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:54px}
+.pr-d{font-size:12px;color:var(--mute);flex:1 1 100%}
+.pr-n{font-size:30px;font-weight:900;letter-spacing:-.04em;line-height:1}
+.pop-read .tag{font-size:13px}
+.pr-m{display:flex;gap:6px;margin-left:auto}.pr-m svg{height:30px;width:auto;display:block}
 @media (max-aspect-ratio:1/1){
   main{grid-template-columns:clamp(96px,28vw,150px) minmax(0,1fr);
     grid-template-rows:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.5fr) auto;
@@ -93,8 +114,15 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
   <section class="chart"><svg id="chart" role="img" aria-label="Jungs over eleven days"></svg></section>
   <section class="arrows"><div class="drv" id="drv"></div></section>
   <div class="legend" id="legend"></div>
-  <p class="status" id="status">Awaiting history.</p>
+  <div class="status"><button class="calbtn" id="calbtn" type="button">Calendar</button><span id="status">Awaiting history.</span></div>
 </main>
+<div class="pop" id="calpop" hidden role="dialog" aria-modal="true" aria-label="Calendar">
+  <div class="pop-panel">
+    <div class="pop-head"><button class="pop-x" id="calx" type="button" aria-label="Close">&times;</button></div>
+    <div class="pop-body" id="calbody"></div>
+    <div class="pop-read" id="calread"></div>
+  </div>
+</div>
 <script>
 (function(){
 var NS="http://www.w3.org/2000/svg",TODAY=5,MAX=144,SCALE=1.44;
@@ -370,6 +398,50 @@ function loadHistory(){
     UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;
   });
 }
+// ---- calendar pop-up: every recorded date
+function jOf(dt){var h=HIST[dt];if(!h||h.j==null)return null;if(h.fc&&dt<=dates[TODAY])return null;return h.j;}
+var calBtn=document.getElementById("calbtn"),pop=document.getElementById("calpop");
+function showDay(dt){
+  var v=jOf(dt),bd=v===null?["","ghost"]:band(v),h=HIST[dt],m=h&&h.m,d=new Date(dt+"T00:00:00Z");
+  var rd=document.getElementById("calread");
+  rd.innerHTML='<span class="pr-d"></span><span class="pr-n"></span><span class="tag"></span><span class="pr-m"></span>';
+  rd.children[0].textContent=longF.format(d)+(dt>dates[TODAY]?", forecast":"");
+  rd.children[1].innerHTML=v===null?'<span class="gnum"></span>':v;
+  var tg=rd.children[2];
+  if(bd[1]==="ghost"){tg.className="tag ghost";tg.innerHTML="&nbsp;";}else{tg.textContent=bd[0];tg.style.background=bd[1];tg.style.color="#000";}
+  rd.children[3].innerHTML=phaseSvg(m&&m.l!=null?m.l:moonPhase(d),"var(--yellow)",0)+phaseSvg(m&&m.p!=null?m.p:null,"var(--red)",1)+phaseSvg(m&&m.d!=null?m.d:null,"var(--blue)",2);
+  var prev=document.querySelector(".cc.sel");if(prev)prev.classList.remove("sel");
+  var cell=document.querySelector('.cc[data-d="'+dt+'"]');if(cell)cell.classList.add("sel");
+  var wi=dates.indexOf(dt);if(wi>=0)select(wi);
+}
+function buildCal(){
+  var body=document.getElementById("calbody");body.innerHTML="";
+  var keys=Object.keys(HIST).filter(function(k){return /^\d{4}-\d{2}-\d{2}$/.test(k);}).sort();
+  var first=keys.length&&keys[0]<dates[0]?keys[0]:dates[0],last=dates[10],months=[];
+  for(var y=+first.slice(0,4),m=+first.slice(5,7)-1;y<+last.slice(0,4)||(y===+last.slice(0,4)&&m<=+last.slice(5,7)-1);){months.push([y,m]);if(++m>11){m=0;y++;}}
+  var mf=new Intl.DateTimeFormat(undefined,{month:"long",year:"numeric",timeZone:"UTC"});
+  months.reverse().forEach(function(ym){
+    var y=ym[0],m=ym[1],box=document.createElement("div");box.className="mo";
+    var h3=document.createElement("h3");h3.textContent=mf.format(new Date(Date.UTC(y,m,1)));box.appendChild(h3);
+    var g=document.createElement("div");g.className="cg";
+    for(var k=0,lead=new Date(Date.UTC(y,m,1)).getUTCDay();k<lead;k++)g.appendChild(document.createElement("span"));
+    for(var d=1,nd=new Date(Date.UTC(y,m+1,0)).getUTCDate();d<=nd;d++){
+      var dt=y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"),v=jOf(dt),b=document.createElement("button"),bd=v===null?["","ghost"]:band(v);
+      b.type="button";b.className="cc";b.textContent=d;b.setAttribute("data-d",dt);
+      b.setAttribute("aria-label",longF.format(new Date(dt+"T00:00:00Z"))+(v===null?"":", "+v+" jungs"));
+      if(bd[1]==="ghost")b.classList.add("gh");else b.style.backgroundColor=bd[1];
+      if(dt>dates[TODAY])b.classList.add("fc");if(dt===dates[TODAY])b.classList.add("td");
+      b.onclick=(function(x){return function(){showDay(x);};})(dt);
+      g.appendChild(b);
+    }
+    box.appendChild(g);body.appendChild(box);
+  });
+}
+function openCal(){buildCal();pop.hidden=false;showDay(dates[sel]);document.getElementById("calx").focus();}
+function closeCal(){pop.hidden=true;calBtn.focus();}
+calBtn.onclick=openCal;document.getElementById("calx").onclick=closeCal;
+pop.onclick=function(e){if(e.target===pop)closeCal();};
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!pop.hidden)closeCal();});
 render();
 loadHistory().then(function(){
   render();
