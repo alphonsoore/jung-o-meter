@@ -1,0 +1,15 @@
+name: Report a synchronicity
+description: A coincidence, a repeat, an uncanny moment. Short is fine.
+labels: ["report"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What lined up, repeated or felt strange?
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: When (UTC date and time, roughly)
