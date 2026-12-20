@@ -10,12 +10,12 @@ export function rng(seed) { // mulberry32, deterministic
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
-export async function get(url, as = "json", tries = 3) {
+export async function get(url, as = "json", tries = 3, headers = {}) {
   let err;
   for (let k = 0; k < tries; k++) {
     try {
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
-      const r = await fetch(url, {headers: {"User-Agent": UA, Accept: "*/*"}, signal: ac.signal});
+      const r = await fetch(url, {headers: {"User-Agent": UA, Accept: "*/*", ...headers}, signal: ac.signal});
       clearTimeout(to);
       if (r.status === 404) return null;
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -124,4 +124,18 @@ export function permP(xObs, clusters, cols, rand, B = 2000) {
   let ge = 0;
   for (let b = 0; b < B; b++) { let x = 0; for (const c of clusters) { const col = cols.get(c); x += -2 * Math.log(Math.max(col[Math.floor(rand() * col.length)], 1e-300)); } if (x >= xObs) ge++; }
   return (ge + 1) / (B + 1);
+}
+
+export function byDay(times) { const m = new Map(); for (const t of times) m.set(iso(t), (m.get(iso(t)) || 0) + 1); return m; }
+export const decode = t => String(t).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
+export function rssItems(xml) { // minimal RSS/Atom reader: {title, date(ms), host}
+  const out = [];
+  for (const m of String(xml || "").matchAll(/<(item|entry)>([\s\S]*?)<\/\1>/g)) {
+    const b = m[2], g = r => { const x = r.exec(b); return x ? decode(x[1]).trim() : ""; };
+    const when = Date.parse(g(/<pubDate>([\s\S]*?)<\/pubDate>/) || g(/<published>([\s\S]*?)<\/published>/));
+    const src = /<source[^>]*url="([^"]+)"/.exec(b), link = g(/<link>([\s\S]*?)<\/link>/);
+    let host = ""; try { host = new URL(src ? src[1] : link).host; } catch (e) { /* no host */ }
+    out.push({title: g(/<title>([\s\S]*?)<\/title>/), date: isFinite(when) ? when : null, host});
+  }
+  return out;
 }

@@ -25,6 +25,18 @@ async function hz(ctx, command, center) {
 const carrington = d => { const jd = Date.parse(d + "T12:00:00Z") / DAY + 2440587.5; return (((jd - 2398140.2270) / 27.2752316) % 1 + 1) % 1; };
 const deg = r => r * 180 / Math.PI;
 
+// Slow clocks only (period of days or more): a daily sample is a fair look at them. Fast moons are shown as icons, never scored.
+const SLOW = ["luna", "ganymede", "callisto", "rhea", "titan", "iapetus", "titania", "oberon", "triton"];
+function crossings(times, vals, step) { // instants at which a cyclic series (degrees) passes a multiple of `step`
+  const out = [];
+  for (let i = 1; i < vals.length; i++) {
+    const a = vals[i - 1], b = vals[i]; if (a == null || b == null) continue;
+    let d = b - a; if (d < -180) d += 360; if (d > 180) d -= 360; if (d === 0) continue;
+    const lo = Math.min(a, a + d), hi = Math.max(a, a + d);
+    for (let k = Math.ceil(lo / step); k * step <= hi; k++) { const f = (k * step - a) / d; if (f >= 0 && f <= 1) out.push(times[i - 1] + f * (times[i] - times[i - 1])); }
+  }
+  return out;
+}
 export async function astro(ctx) {
   const win = ctx.win, tests = new Map(), mOut = new Map(), ctl = new Map();
   const phi = new Map(win.map(d => [d, {}])), lon = new Map(win.map(d => [d, {}])), lat = new Map(), jl = new Map(win.map(d => [d, {}]));
@@ -32,7 +44,9 @@ export async function astro(ctx) {
     {ctr: "500@399", moons: {luna: "301"}},
     {ctr: "500@499", moons: {phobos: "401", deimos: "402"}},
     {ctr: "500@599", moons: {io: "501", europa: "502", ganymede: "503", callisto: "504"}, lonKeys: ["io", "europa", "ganymede"]},
-    {ctr: "500@699", moons: {mimas: "601", enceladus: "602", tethys: "603", dione: "604", rhea: "605", titan: "606"}}
+    {ctr: "500@699", moons: {rhea: "605", titan: "606", iapetus: "608"}},
+    {ctr: "500@799", moons: {titania: "703", oberon: "704"}},
+    {ctr: "500@899", moons: {triton: "801"}}
   ];
   for (const set of sets) {
     try {
@@ -58,34 +72,37 @@ export async function astro(ctx) {
   const pk = Object.keys(PLANETS);
   win.forEach((d, i) => {
     const P = phi.get(d), L = lon.get(d), T = [];
-    const grp = (id, keys) => { if (keys.every(k => P[k] != null)) T.push({c: "phase", id, p: phaseP(resultant(keys.map(k => P[k])), keys.length)}); };
-    grp("trio", ["luna", "phobos", "deimos"]);
-    grp("galilean", ["io", "europa", "ganymede", "callisto"]);
-    grp("saturnian", ["mimas", "enceladus", "tethys", "dione", "rhea", "titan"]);
+    const slow = SLOW.filter(k => P[k] != null).map(k => P[k]); slow.push(carrington(d));
+    if (slow.length >= 6) T.push({c: "phase", id: "slow-clocks", p: phaseP(resultant(slow), slow.length)});
     if (pk.every(k => L[k] != null)) {
       T.push({c: "phase", id: "planets", p: phaseP(resultant(pk.map(k => L[k] / 360)), 8)});
       let k = 0; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) { const dl = Math.abs(L[pk[a]] - L[pk[b]]); if (Math.min(dl, 360 - dl) < 10) k++; }
       T.push({c: "phase", id: "conjunctions", p: binomTail(k, 28, 20 / 360)});
     }
-    const pool = Object.values(P); pool.push(carrington(d));
-    if (pool.length >= 6) for (const k of [2, 3, 4]) { const b = bestSubset(pool, k); T.push({c: "phase", id: "pool" + k, p: sidak(phaseP(b.R, k), b.count)}); }
+    if (slow.length >= 6) for (const k of [2, 3, 4]) { const b = bestSubset(slow, k); T.push({c: "phase", id: "slow" + k, p: sidak(phaseP(b.R, k), b.count)}); }
     tests.set(d, T);
     if (P.luna != null && P.phobos != null && P.deimos != null) mOut.set(d, {l: P.luna, p: P.phobos, d: P.deimos});
     const J = jl.get(d);
-    if (J.io != null && J.europa != null && J.ganymede != null) { // Laplace resonance: Io - 3 Europa + 2 Ganymede stays near 180 degrees
+    if (J.io != null && J.europa != null && J.ganymede != null) { // Laplace resonance control
       const x = ((J.io - 3 * J.europa + 2 * J.ganymede) % 360 + 360) % 360; ctl.set(d, Math.round(Math.abs(((x - 180 + 540) % 360) - 180) * 100) / 100);
     }
-    // calendar inputs from the same ephemeris
     const eclipse = P.luna != null && lat.has(d) ? Math.abs(lat.get(d)) < 1.6 && (P.luna < .02 || P.luna > .98 || Math.abs(P.luna - .5) < .02) : null;
-    let season = null; const pr = i ? lon.get(win[i - 1]) : null;
-    if (pr && pr.earth != null && L.earth != null) { const a = (pr.earth + 180) % 360, b = (L.earth + 180) % 360; season = Math.floor(a / 90) !== Math.floor(b / 90); }
-    ctx.shared.astro.set(d, {eclipse, season});
+    let season = null, cross = null; const pr = i ? lon.get(win[i - 1]) : null;
+    if (pr && pr.earth != null && L.earth != null) { const a = Math.floor(((pr.earth + 180) % 360) / 45), b = Math.floor(((L.earth + 180) % 360) / 45); season = a !== b && b % 2 === 0; cross = a !== b && b % 2 === 1; }
+    ctx.shared.astro.set(d, {eclipse, season, cross});
   });
+  // clock events: quarter moons, exact planetary conjunctions and oppositions, solstices, equinoxes, cross-quarter days
+  const ts = win.map(d => Date.parse(d + "T12:00:00Z")), ev = ctx.shared.events.astro;
+  ev.push(...crossings(ts, win.map(d => phi.get(d).luna == null ? null : phi.get(d).luna * 360), 90));
+  ev.push(...crossings(ts, win.map(d => lon.get(d).earth == null ? null : (lon.get(d).earth + 180) % 360), 45));
+  for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) ev.push(...crossings(ts, win.map(d => { const L = lon.get(d); return L[pk[a]] == null || L[pk[b]] == null ? null : (L[pk[a]] - L[pk[b]] + 360) % 360; }), 180));
   return {tests, m: mOut, ctl};
 }
 
 // ---------------- calendar ----------------
 const pad = n => String(n).padStart(2, "0");
+const HISTORIC = new Set(["07-04", "11-11", "07-20", "04-15", "11-30", "04-21", "07-26", "06-06", "04-25", "12-15"]); // Jefferson and Adams, armistice, Apollo 11, Titanic, Twain, Jung, Pauli
+const seqRun = s => /(0123|1234|2345|3456|4567|5678|6789|9876|8765|7654|6543|5432|4321|3210)/.test(s);
 const METEORS = new Set(["01-03", "01-04", "04-22", "05-06", "08-12", "08-13", "10-21", "11-17", "12-13", "12-14", "12-22"]);
 let FM = null;
 const ny = () => FM || (FM = ["chinese", "hebrew", "islamic-civil"].map(c => new Intl.DateTimeFormat("en-u-ca-" + c, {day: "numeric", month: "numeric", timeZone: "UTC"})));
@@ -99,6 +116,7 @@ function flags(t) {
     unix: Math.floor(a / 1e8) !== Math.floor((a + 86399) / 1e8),
     newyears: ny().reduce((k, f) => k + (isNewYear(f, t) ? 1 : 0), 0) >= 2,
     meteor: METEORS.has(`${pad(m)}-${pad(d)}`),
+    sequence: seqRun(s), mmddpalindrome: `${pad(m)}${pad(d)}` === [...`${pad(m)}${pad(d)}`].reverse().join(""), doy144: doy % 144 === 0, historic: HISTORIC.has(`${pad(m)}-${pad(d)}`),
     coral: m >= 10 && ph >= .5 + 3 / SYN && ph <= .5 + 6 / SYN
   };
 }
@@ -117,6 +135,7 @@ export async function calendar(ctx) {
     const a = ctx.shared.astro.get(d);
     if (a && a.eclipse != null) T.push({c: "calendar", id: "eclipse", p: a.eclipse ? 0.015 : 1});
     if (a && a.season != null) T.push({c: "calendar", id: "season", p: a.season ? 4 / 365.25 : 1});
+    if (a && a.cross != null) T.push({c: "calendar", id: "cross-quarter", p: a.cross ? 4 / 365.25 : 1});
     tests.set(d, T);
   }
   return {tests, rates: R};

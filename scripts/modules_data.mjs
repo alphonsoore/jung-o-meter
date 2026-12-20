@@ -23,14 +23,12 @@ async function gdelt(q) {
   return sum;
 }
 export async function attention(ctx) {
-  const tests = new Map(), o = new Map(), [from] = fromTo(ctx), to = ctx.today - DAY;
-  // English topic basket
+  const tests = new Map(), [from] = fromTo(ctx), to = ctx.today - DAY;
   const basket = new Map();
   for (const a of ["Synchronicity", "Coincidence", "Déjà_vu", "Carl_Jung"]) {
     try { for (const [d, v] of await wiki("en", a, from, to)) basket.set(d, (basket.get(d) || 0) + v); } catch (e) { ctx.warn("wiki en " + a + ": " + e.message); }
   }
   for (const d of ctx.win) { addTest(tests, d, {c: "attention", id: "wiki-en", p: rankP(basket, d, {tail: "hi", minN: 60})}); if (basket.has(d)) pushInt(ctx, d, basket.get(d)); }
-  // the same article in other languages: do their spikes agree?
   const langs = [["en", "Synchronicity"], ["de", "Synchronizität"], ["fr", "Synchronicité"], ["es", "Sincronicidad"], ["it", "Sincronicità"], ["pt", "Sincronicidade"], ["ru", "Синхронистичность"], ["ja", "共時性"]];
   const series = [];
   for (const [l, t] of langs) { try { const s = await wiki(l, t, from, to); if (s.size > 60) series.push(s); } catch (e) { ctx.warn("wiki " + l + ": " + e.message); } }
@@ -38,23 +36,7 @@ export async function attention(ctx) {
     const ps = series.map(s => rankP(s, d, {tail: "hi", minN: 60})).filter(p => p != null);
     if (ps.length >= 3) addTest(tests, d, {c: "attention", id: "wiki-intl", p: fisherP(ps).p});
   }
-  // news volume
-  for (const q of ['"coincidence"', '"synchronicity"']) {
-    try { const s = await gdelt(q); for (const d of ctx.win) addTest(tests, d, {c: "attention", id: "gdelt" + q, p: rankP(s, d, {tail: "hi", minN: 60})}); } catch (e) { ctx.warn("gdelt " + q + ": " + e.message); }
-    await sleep(5500);
-  }
-  // social posts per hour (snapshot, accumulates)
-  const soc = prevO(ctx, "soc");
-  try {
-    let rate = 0, ok = 0;
-    for (const tag of ["coincidence", "synchronicity", "dejavu"]) {
-      const j = await get(`https://mastodon.social/api/v1/timelines/tag/${tag}?limit=40`);
-      if (Array.isArray(j) && j.length > 1) { const ts = j.map(x => Date.parse(x.created_at)).filter(isFinite), span = (Math.max(...ts) - Math.min(...ts)) / 36e5; if (span > 0) { rate += ts.length / span; ok++; } }
-    }
-    if (ok === 3) { soc.set(ctx.todayIso, Math.round(rate * 100) / 100); o.set(ctx.todayIso, {soc: soc.get(ctx.todayIso)}); }
-  } catch (e) { ctx.warn("mastodon: " + e.message); }
-  for (const d of ctx.win) addTest(tests, d, {c: "attention", id: "social", p: rankP(soc, d, {tail: "hi", minN: 12})});
-  return {tests, o};
+  return {tests};
 }
 
 // ---------------- space weather ----------------
@@ -143,78 +125,94 @@ export async function neo(ctx) {
   ctx.shared.neoSeries = cnt;
   return {tests};
 }
-// Hours of one day in which two different event streams both fire, against what independence predicts.
+// Six-hour blocks of one day in which two different event streams both fire, against what independence predicts.
 export async function coincide(ctx) {
-  const tests = new Map(), E = ctx.shared.events;
-  const hours = ev => { const m = new Map(); for (const t of ev) { const d = iso(t); (m.get(d) || m.set(d, new Set()).get(d)).add(new Date(t).getUTCHours()); } return m; };
-  const rate = (series, d) => { if (!series) return null; let s = 0, n = 0; for (let k = 1; k <= 365; k++) { const v = series.get(iso(Date.parse(d) - k * DAY)); if (v != null) { s += v; n++; } } return n >= 12 ? 1 - Math.exp(-(s / n) / 24) : null; };
+  const tests = new Map(), E = ctx.shared.events, BL = 4;
+  const blocks = ev => { const m = new Map(); for (const t of ev) { const d = iso(t); (m.get(d) || m.set(d, new Set()).get(d)).add(Math.floor(new Date(t).getUTCHours() / 6)); } return m; };
+  const rate = (series, d) => { if (!series) return null; let s = 0, n = 0; for (let k = 1; k <= 365; k++) { const v = series.get(iso(Date.parse(d) - k * DAY)); if (v != null) { s += v; n++; } } return n >= 12 ? 1 - Math.exp(-(s / n) / BL) : null; };
   const streams = [
-    {h: hours(E.quakes), series: ctx.shared.quakeSeries, upTo: ctx.todayIso},
-    {h: hours(E.neo), series: ctx.shared.neoSeries, upTo: "9999"},
-    {h: hours(E.flares), series: ctx.shared.flareSeries, from: iso(ctx.today - 6 * DAY), upTo: ctx.todayIso}
+    {h: blocks(E.quakes), series: ctx.shared.quakeSeries, upTo: ctx.todayIso},
+    {h: blocks(E.neo), series: ctx.shared.neoSeries, upTo: "9999"},
+    {h: blocks(E.flares), series: ctx.shared.flareSeries, from: iso(ctx.today - 6 * DAY), upTo: ctx.todayIso},
+    {h: blocks(E.eonet), series: ctx.shared.eonetSeries, upTo: ctx.todayIso},
+    {h: blocks(E.jumps), series: ctx.shared.jumpSeries, upTo: ctx.todayIso},
+    {h: blocks(E.astro), prior: 1 - Math.exp(-(100 / 365) / BL), upTo: "9999"}
   ];
   for (const d of ctx.win) {
-    const act = streams.filter(s => s.series && d <= s.upTo && (!s.from || d >= s.from)).map(s => ({h: s.h.get(d) || new Set(), q: rate(s.series, d)})).filter(s => s.q != null);
+    const act = streams.filter(s => d <= s.upTo && (!s.from || d >= s.from)).map(s => ({h: s.h.get(d) || new Set(), q: s.prior != null ? s.prior : rate(s.series, d)})).filter(s => s.q != null);
     if (act.length < 2) continue;
     let K = 0, lam = 0;
-    for (let h = 0; h < 24; h++) { const on = act.filter(s => s.h.has(h)).length; if (on >= 2) K++; }
-    for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) lam += 24 * act[a].q * act[b].q;
-    addTest(tests, d, {c: "coincide", id: "same-hour", p: poissonTail(K, lam)});
+    for (let b = 0; b < BL; b++) if (act.filter(s => s.h.has(b)).length >= 2) K++;
+    for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) lam += BL * act[a].q * act[b].q;
+    addTest(tests, d, {c: "coincide", id: "same-block", p: poissonTail(K, lam)});
   }
   return {tests};
 }
 
 // ---------------- markets ----------------
-const IDX = ["^spx", "^dji", "^ndq", "^dax", "^ukx", "^cac", "^nkx", "^hsi", "^shc"], OTHER = ["xauusd", "cl.f", "eurusd", "btc.v"];
+const STOOQ = ["^spx", "^dji", "^ndq", "^dax", "^ukx", "^cac", "^nkx", "^hsi", "xauusd", "cl.f", "eurusd", "btc.v"];
+const FRED = [["SP500", "^spx"], ["DJIA", "^dji"], ["NASDAQCOM", "^ndq"], ["NIKKEI225", "^nkx"], ["DCOILWTICO", "cl.f"], ["DEXUSEU", "eurusd"], ["DEXJPUS", null], ["DEXUSUK", null]];
 async function stooq(sym) {
   const t = await get(`https://stooq.com/q/d/l/?s=${encodeURIComponent(sym)}&i=d`, "text");
   const m = new Map(); if (!t || !/^date/i.test(t)) return m;
   for (const r of splitCsv(t).slice(1)) { const v = parseFloat(r[4]); if (/^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(v)) m.set(r[0], v); }
   return m;
 }
+async function fred(id) {
+  const t = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`, "text");
+  const m = new Map(); if (!t) return m;
+  for (const r of splitCsv(t).slice(1)) { const v = parseFloat(r[1]); if (/^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(v) && v > 0) m.set(r[0], v); }
+  return m;
+}
 function eig1(M) { const n = M.length; let v = new Array(n).fill(1 / Math.sqrt(n)), lam = 0; for (let it = 0; it < 60; it++) { const w = M.map(row => row.reduce((s, x, j) => s + x * v[j], 0)), nr = Math.hypot(...w) || 1; lam = nr; v = w.map(x => x / nr); } return lam; }
 function corr(a, b) { const n = a.length; let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n; let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; } return saa && sbb ? sab / Math.sqrt(saa * sbb) : 0; }
 export async function markets(ctx) {
   const tests = new Map(), [from] = fromTo(ctx);
-  // VIX
-  try {
-    const t = await get("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "text"), rows = splitCsv(t || ""), vix = new Map();
-    let h = -1, iD = -1, iC = -1;
-    for (let k = 0; k < Math.min(6, rows.length) && h < 0; k++) { const c = rows[k].map(x => x.toUpperCase()), a = c.findIndex(x => x.includes("DATE")), b = c.findIndex(x => x.includes("CLOSE")); if (a >= 0 && b >= 0) { h = k; iD = a; iC = b; } }
-    if (h < 0) throw new Error("VIX columns not found");
-    for (const r of rows.slice(h + 1)) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(r[iD] || ""), v = parseFloat(r[iC]); if (m && isFinite(v)) vix.set(`${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`, v); }
+  try { // VIX: Cboe, FRED as a backup
+    let vix = new Map();
+    try {
+      const t = await get("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "text"), rows = splitCsv(t || "");
+      let h = -1, iD = -1, iC = -1;
+      for (let k = 0; k < Math.min(6, rows.length) && h < 0; k++) { const c = rows[k].map(x => x.toUpperCase()), a = c.findIndex(x => x.includes("DATE")), b = c.findIndex(x => x.includes("CLOSE")); if (a >= 0 && b >= 0) { h = k; iD = a; iC = b; } }
+      if (h >= 0) for (const r of rows.slice(h + 1)) { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(r[iD] || ""), v = parseFloat(r[iC]); if (m && isFinite(v)) vix.set(`${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`, v); }
+    } catch (e) { ctx.warn("cboe vix: " + e.message); }
+    if (vix.size < 100) vix = await fred("VIXCLS");
     for (const d of ctx.win) { addTest(tests, d, {c: "markets", id: "vix", p: rankP(vix, d, {tail: "hi", minN: 60})}); if (vix.has(d)) pushInt(ctx, d, vix.get(d) * 100); }
   } catch (e) { ctx.warn("vix: " + e.message); }
-  // world indices and cross-asset moves
-  const close = new Map(), ret = new Map();
-  for (const s of [...IDX, ...OTHER]) {
-    try { const c = await stooq(s); if (c.size < 200) continue; close.set(s, c); const r = new Map(); let pd = null; for (const d of [...c.keys()].sort()) { if (pd) r.set(d, c.get(d) / c.get(pd) - 1); pd = d; } ret.set(s, r); await sleep(300); } catch (e) { ctx.warn("stooq " + s + ": " + e.message); }
-  }
-  const idx = IDX.filter(s => ret.has(s)), core = [...idx, ...["xauusd", "cl.f"].filter(s => ret.has(s))];
-  if (idx.length >= 6) {
+  const close = new Map();
+  for (const s of STOOQ) { try { const c = await stooq(s); if (c.size >= 200) close.set(s, c); await sleep(400); } catch (e) { ctx.warn("stooq " + s + ": " + e.message); } }
+  for (const [id, twin] of FRED) { if (twin && close.has(twin)) continue; try { const c = await fred(id); if (c.size >= 200) close.set(id, c); await sleep(300); } catch (e) { ctx.warn("fred " + id + ": " + e.message); } }
+  const ret = new Map();
+  for (const [s, c] of close) { const r = new Map(); let pd = null; for (const d of [...c.keys()].sort()) { if (pd) r.set(d, c.get(d) / c.get(pd) - 1); pd = d; } ret.set(s, r); }
+  const all = [...ret.keys()];
+  if (all.length >= 6) {
     for (const d of ctx.win) for (const [s, c] of close) if (c.has(d)) pushInt(ctx, d, c.get(d) * 100);
-    const dates = [...new Set(idx.flatMap(s => [...ret.get(s).keys()]))].sort().filter(d => Date.parse(d) >= from);
-    const sign = new Map(), joint = new Map(), absr = new Map(), morck = new Map(), absSeries = new Map([...ret.keys()].map(s => [s, new Map([...ret.get(s)].map(([d, v]) => [d, Math.abs(v)]))]));
-    const lag = 60;
+    const dates = [...new Set(all.flatMap(s => [...ret.get(s).keys()]))].sort().filter(d => Date.parse(d) >= from);
+    const sign = new Map(), joint = new Map(), absr = new Map(), morck = new Map(), jump = new Map();
+    const absSeries = new Map(all.map(s => [s, new Map([...ret.get(s)].map(([d, v]) => [d, Math.abs(v)]))])), lag = 60, core = all.slice(0, 12);
     dates.forEach((d, i) => {
-      const present = idx.filter(s => ret.get(s).has(d));
+      const present = all.filter(s => ret.get(s).has(d));
       if (present.length >= 6) { const k = present.filter(s => ret.get(s).get(d) > 0).length; sign.set(d, Math.abs(2 * k - present.length) / present.length); }
-      const all = [...ret.keys()].filter(s => ret.get(s).has(d)), ps = all.map(s => rankP(absSeries.get(s), d, {tail: "hi", minN: 100})).filter(p => p != null);
+      const ps = present.map(s => rankP(absSeries.get(s), d, {tail: "hi", minN: 100})).filter(p => p != null);
       if (ps.length >= 6) joint.set(d, ps.reduce((s, p) => s - 2 * Math.log(p), 0) / (2 * ps.length));
       if (i >= lag) {
         const w = dates.slice(i - lag + 1, i + 1), X = core.map(s => w.map(dd => ret.get(s).get(dd) || 0));
-        const C = X.map(a => X.map(b => corr(a, b))); absr.set(d, eig1(C) / X.length);
-        const ids = idx.map(s => core.indexOf(s)), vals = ids.map(i2 => { const others = w.map((_, t) => ids.filter(x => x !== i2).reduce((s, x) => s + X[x][t], 0) / (ids.length - 1)); const r = corr(X[i2], others); const r2 = Math.min(.999, r * r); return Math.log(r2 / (1 - r2)); });
+        absr.set(d, eig1(X.map(a => X.map(b => corr(a, b)))) / X.length);
+        const vals = X.map((xi, k) => { const others = w.map((_, t) => X.reduce((s, x, j) => j === k ? s : s + x[t], 0) / (X.length - 1)); const r = corr(xi, others), r2 = Math.min(.999, r * r); return Math.log(r2 / (1 - r2)); });
         morck.set(d, vals.reduce((s, x) => s + x, 0) / vals.length);
+        let big = 0; for (const s of present) { const hist = w.slice(0, -1).map(dd => ret.get(s).get(dd)).filter(x => x != null), mu = hist.reduce((a, b) => a + b, 0) / (hist.length || 1), sd = Math.sqrt(hist.reduce((a, b) => a + (b - mu) ** 2, 0) / (hist.length || 1)); if (sd > 0 && Math.abs(ret.get(s).get(d) - mu) > 2.5 * sd) big++; }
+        jump.set(d, big >= 3 ? 1 : 0);
       }
     });
+    for (const [d, v] of jump) if (v) ctx.shared.events.jumps.push(Date.parse(d + "T21:00:00Z"));
+    ctx.shared.jumpSeries = jump;
     for (const d of ctx.win) {
       addTest(tests, d, {c: "markets", id: "sign-concordance", p: rankP(sign, d, {tail: "hi", minN: 100})});
       addTest(tests, d, {c: "markets", id: "joint-extremity", p: rankP(joint, d, {tail: "hi", minN: 100})});
       addTest(tests, d, {c: "markets", id: "absorption", p: rankP(absr, d, {tail: "hi", minN: 100})});
       addTest(tests, d, {c: "markets", id: "synchronicity-morck", p: rankP(morck, d, {tail: "hi", minN: 100})});
     }
-  } else ctx.warn("stooq: fewer than 6 indices readable");
+  } else ctx.warn(`markets: only ${all.length} assets readable, need 6`);
   return {tests};
 }
 

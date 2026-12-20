@@ -11,6 +11,7 @@ import {fileURLToPath} from "node:url";
 import {DAY, iso, clamp, rng, fisherP, sidak, permP} from "./lib.mjs";
 import {astro, calendar} from "./modules_astro.mjs";
 import {attention, space, seismic, neo, coincide, markets, weather, culture, digits} from "./modules_data.mjs";
+import {testimony, news, echo, archives, hazards} from "./modules_voices.mjs";
 
 const FILE = process.env.HISTORY_FILE || fileURLToPath(new URL("../history.json", import.meta.url));
 const AHEAD = 5, BEHIND = 10, FREEZE = 3, MIN_CLUSTERS = 3, MIN_PERM = 30;
@@ -22,11 +23,12 @@ const todayIso = iso(today), frozenBefore = iso(today - FREEZE * DAY);
 
 const old = JSON.parse(await readFile(FILE, "utf8").catch(() => '{"days":{}}'));
 const prev = new Map(Object.entries(old.days || {}));
-const ctx = {win, today, todayIso, startMs, endMs, prev, shared: {astro: new Map(), events: {quakes: [], neo: [], flares: []}, ints: new Map()},
-  warn: m => console.log("::warning::" + m)};
+const warns = [], counts = {};
+const ctx = {win, today, todayIso, startMs, endMs, prev, shared: {astro: new Map(), events: {quakes: [], neo: [], flares: [], eonet: [], jumps: [], astro: []}, ints: new Map()},
+  warn: m => { warns.push(m); console.log("::warning::" + m); }};
 
-const ORDER = [["astro", astro], ["calendar", calendar], ["attention", attention], ["space", space], ["seismic", seismic], ["neo", neo],
-  ["coincide", coincide], ["markets", markets], ["weather", weather], ["culture", culture], ["digits", digits]];
+const ORDER = [["astro", astro], ["calendar", calendar], ["attention", attention], ["testimony", testimony], ["news", news], ["echo", echo], ["archives", archives],
+  ["space", space], ["seismic", seismic], ["neo", neo], ["hazards", hazards], ["markets", markets], ["coincide", coincide], ["weather", weather], ["culture", culture], ["digits", digits]];
 const tests = new Map(), omap = new Map(), mmap = new Map(), ctlmap = new Map();
 let feeds = 0;
 for (const [name, fn] of ORDER) {
@@ -37,8 +39,8 @@ for (const [name, fn] of ORDER) {
     for (const [d, v] of r.m || []) mmap.set(d, v);
     for (const [d, v] of r.ctl || []) ctlmap.set(d, v);
     if (cnt && !["astro", "calendar", "digits"].includes(name)) feeds++;
-    console.log(`${name}: ${cnt} tests`);
-  } catch (e) { ctx.warn(`${name} failed: ${e.message}`); }
+    counts[name] = cnt; console.log(`${name}: ${cnt} tests`);
+  } catch (e) { counts[name] = 0; ctx.warn(`${name} failed: ${e.message}`); }
 }
 if (!feeds) { console.error("No data feed could be read. history.json left unchanged."); process.exit(1); }
 
@@ -84,6 +86,6 @@ for (const [d, {was, o, cp}] of work) {
 
 const keys = Object.keys(days).sort();
 const body = keys.map(k => `  ${JSON.stringify(k)}:${JSON.stringify(days[k])}`).join(",\n");
-await writeFile(FILE, `{\n"updated":${JSON.stringify(new Date().toISOString())},\n"unit":"1 jung = 1/12 bit of surprise; 144 jungs = p of 1 in 4096",\n"days":{\n${body}\n}\n}\n`);
+await writeFile(FILE, `{\n"updated":${JSON.stringify(new Date().toISOString())},\n"unit":"1 jung = 1/12 bit of surprise; 144 jungs = p of 1 in 4096",\n"run":${JSON.stringify({tests: counts, warnings: warns.slice(0, 40).map(w => w.slice(0, 160))})},\n"days":{\n${body}\n}\n}\n`);
 const scored = keys.filter(k => days[k].j != null).length;
 console.log(`history.json: ${keys.length} days, ${scored} scored`);

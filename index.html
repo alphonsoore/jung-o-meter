@@ -74,6 +74,7 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .status{grid-area:st;justify-self:end;align-self:center;color:var(--mute);font-size:clamp(9px,min(1.1vw,1.6vh),12px);margin:0;text-align:right}
 .status{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .calbtn{all:unset;cursor:pointer;border:1px solid var(--fg);padding:.25em .9em;font-weight:900;color:var(--fg);font-size:clamp(10px,min(1.3vw,1.8vh),13px)}
+.calbtn[hidden]{display:none}
 .calbtn:focus-visible,.pop-x:focus-visible,.cc:focus-visible{outline:2px solid var(--mag);outline-offset:1px}
 .pop{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center}
 .pop[hidden]{display:none}
@@ -116,7 +117,7 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
   <section class="chart"><svg id="chart" role="img" aria-label="Jungs over eleven days"></svg></section>
   <section class="arrows"><div class="drv" id="drv"></div></section>
   <div class="legend" id="legend"></div>
-  <div class="status"><button class="calbtn" id="calbtn" type="button">Calendar</button><span id="status">Awaiting history.</span></div>
+  <div class="status"><button class="calbtn" id="calbtn" type="button">Calendar</button><a class="calbtn" id="repbtn" href="#" target="_blank" rel="noopener" hidden>Report</a><span id="status">Awaiting history.</span></div>
 </main>
 <div class="pop" id="calpop" hidden role="dialog" aria-modal="true" aria-label="Calendar">
   <div class="pop-panel">
@@ -137,12 +138,15 @@ var longF=new Intl.DateTimeFormat(undefined,{weekday:"long",year:"numeric",month
 
 // Clusters: groups of phenomena that share a cause. Each carries a color and a pattern. Their order is fixed.
 var CLUSTERS=[
- {id:"phase",name:"Phase concordance",color:"var(--yellow)",pat:"pt-brick"},
+ {id:"phase",name:"Slow-clock concordance",color:"var(--yellow)",pat:"pt-brick"},
  {id:"calendar",name:"Calendar",color:"var(--mag)",pat:"pt-cross"},
- {id:"attention",name:"Attention",color:"var(--red)",pat:"pt-g50"},
+ {id:"testimony",name:"Testimony",color:"var(--red)",pat:"pt-g50"},
+ {id:"news",name:"News echoes",color:"var(--blue)",pat:"pt-ring"},
+ {id:"attention",name:"Attention",color:"var(--orange)",pat:"pt-stair"},
+ {id:"echo",name:"Cross-source recurrence",color:"var(--green)",pat:"pt-checker2"},
  {id:"space",name:"Space weather",color:"var(--green)",pat:"pt-hatch"},
  {id:"flares",name:"Solar flares",color:"var(--orange)",pat:"pt-dots"},
- {id:"quakes",name:"Earthquakes",color:"var(--blue)",pat:"pt-hlines"},
+ {id:"quakes",name:"Earth events",color:"var(--blue)",pat:"pt-hlines"},
  {id:"neo",name:"Near-Earth objects",color:"var(--yellow)",pat:"pt-vlines"},
  {id:"coincide",name:"Event coincidence",color:"var(--red)",pat:"pt-zig"},
  {id:"markets",name:"Markets",color:"var(--blue)",pat:"pt-grid"},
@@ -159,7 +163,7 @@ function clampn(x,a,b){x=Number(x);return isFinite(x)?Math.max(a,Math.min(b,x)):
 // A reading is classed by its percentile rank in that history (ties count half), so a long plateau reads as middling and a new extreme becomes the new high.
 function recalibrate(){
   var vs=[];
-  Object.keys(HIST).forEach(function(k){var h=HIST[k];if(h.fc||h.j==null)return;vs.push(h.j);});
+  Object.keys(HIST).forEach(function(k){var h=HIST[k];if(k>dates[TODAY]||h.j==null)return;vs.push(h.j);});
   vs.sort(function(a,b){return a-b;});
   cal.sorted=vs;cal.n=vs.length;cal.ready=vs.length>=MIN_DAYS;
   edges=cal.ready?[quant(3/12),quant(8/12),quant(11/12)]:null;
@@ -196,8 +200,8 @@ function bandRects(){
   for(var k=0;k<4;k++){var lo=Math.max(SMIN,Math.min(SMAX,pts[k])),hi=Math.max(SMIN,Math.min(SMAX,pts[k+1]));if(hi>lo)out.push([lo,hi,cols[k]]);}
   return out;
 }
-function dayJ(i){var h=HIST[dates[i]];if(!h||h.j==null||(i<=TODAY&&h.fc))return null;return h.j;}
-function share(i,id){var h=HIST[dates[i]];if(!h||h.j==null||(i<=TODAY&&h.fc)||!h.c||h.c[id]==null)return null;return h.c[id];}
+function dayJ(i){var h=HIST[dates[i]];return h&&h.j!=null?h.j:null;}
+function share(i,id){var h=HIST[dates[i]];if(!h||h.j==null||!h.c||h.c[id]==null)return null;return h.c[id];}
 function compute(){vals=days.map(function(_,i){return dayJ(i);});}
 function band(v,i){
   if(!cal.ready||v==null)return["","ghost"];
@@ -227,7 +231,7 @@ function moveOf(i){
 }
 function arrowFor(i,h){var m=moveOf(i);return m?'<span role="img" aria-label="'+m.name+'">'+arrowSvg(m.dir,m.col,m.n,m.conv,h)+'</span>':"";}
 function srcArrow(x,col,h){var a=Math.abs(x);return a<2?arrowSvg("flat","var(--yellow)",0,false,h):arrowSvg(x>0?"up":"down",col,a<4?1:a<8?2:3,false,h);}
-var PATS={brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"],hlines:["1111","0000","1111","0000"],vlines:["1010","1010","1010","1010"],zig:["1100","0110","0011","1001"],grid:["1111","1000","1000","1000"],g75:["0111","1111","1101","1111"],diag2:["0001","0010","0100","1000"],sparse:["1000","0000","0000","0010"]};
+var PATS={brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"],hlines:["1111","0000","1111","0000"],vlines:["1010","1010","1010","1010"],zig:["1100","0110","0011","1001"],grid:["1111","1000","1000","1000"],g75:["0111","1111","1101","1111"],diag2:["0001","0010","0100","1000"],sparse:["1000","0000","0000","0010"],checker2:["1100","1100","0011","0011"],ring:["0110","1001","1001","0110"],stair:["1000","1100","1110","1111"]};
 (function(){
   var sv=el("svg",{width:0,height:0,"aria-hidden":"true",style:"position:absolute"},document.body),df=el("defs",{},sv);
   Object.keys(PATS).forEach(function(k){
@@ -401,7 +405,7 @@ function loadHistory(){
   });
 }
 // ---- calendar pop-up: every recorded date
-function jOf(dt){var h=HIST[dt];if(!h||h.j==null)return null;if(h.fc&&dt<=dates[TODAY])return null;return h.j;}
+function jOf(dt){var h=HIST[dt];return h&&h.j!=null?h.j:null;}
 var calBtn=document.getElementById("calbtn"),pop=document.getElementById("calpop");
 function showDay(dt){
   var v=jOf(dt),bd=v===null?["","ghost"]:band(v),h=HIST[dt],m=h&&h.m,d=new Date(dt+"T00:00:00Z");
@@ -441,6 +445,8 @@ function buildCal(){
 }
 function openCal(){buildCal();pop.hidden=false;showDay(dates[sel]);document.getElementById("calx").focus();}
 function closeCal(){pop.hidden=true;calBtn.focus();}
+var rb=document.getElementById("repbtn"),gh=/^([^.]+)\.github\.io$/.exec(location.hostname),rp=location.pathname.split("/")[1];
+if(gh&&rp){rb.href="https://github.com/"+gh[1]+"/"+rp+"/issues/new?template=report.yml";rb.hidden=false;}
 calBtn.onclick=openCal;document.getElementById("calx").onclick=closeCal;
 pop.onclick=function(e){if(e.target===pop)closeCal();};
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!pop.hidden)closeCal();});
