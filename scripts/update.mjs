@@ -84,8 +84,45 @@ for (const [d, {was, o, cp}] of work) {
   days[d] = rec;
 }
 
+// ---- diagnostics for today: which factors arrived, which did not, and why
+// [test id, cluster, warning pattern, options]. kind: lag (source publishes a day late), opt (needs a token), day (only on some days), derived. key: stored series that must reach 12 days.
+const EXPECT = [
+  ["slow-clocks", "phase", "astro|horizons"], ["planets", "phase", "planets|horizons"], ["conjunctions", "phase", "planets|horizons"], ["slow2", "phase", "astro|horizons"], ["slow3", "phase", "astro|horizons"], ["slow4", "phase", "astro|horizons"],
+  ["calendar", "calendar", "calendar"],
+  ["wiki-en", "attention", "wiki en", {kind: "lag", note: "Wikipedia pageviews publish a day late"}], ["wiki-intl", "attention", "wiki [a-z]{2}:", {kind: "lag", note: "Wikipedia pageviews publish a day late"}],
+  ["visitor-reports", "testimony", "github reports"], ["bluesky", "testimony", "bluesky", {key: "bs"}], ["mastodon", "testimony", "mastodon", {key: "ma"}], ["x", "testimony", "x counts", {kind: "opt"}], ["hn", "testimony", "^hn"], ["psych-se", "testimony", "psych-se"], ["platforms-agree", "testimony", "", {kind: "derived", note: "needs 3 platforms the same day"}],
+  ["gdelt", "news", "gdelt"], ["gnews", "news", "google news", {key: "gn"}], ["gnews-outlets", "news", "google news", {key: "gnd"}], ["wiki-edits", "news", "wiki recent", {key: "wrc"}],
+  ["shared-terms", "echo", "echo", {key: "er"}], ["language-overlap", "echo", "language overlap", {key: "xl"}],
+  ["archive-org", "culture", "archive.org"], ["arxiv", "culture", "arxiv"], ["powerball", "culture", "powerball", {kind: "day", note: "only on draw days"}], ["charts", "culture", "charts", {key: "ch"}],
+  ["kp", "space", "kp"], ["sunspots", "space", "sunspots", {kind: "lag", note: "sunspot data arrives days late"}], ["wind", "space", "solar wind", {key: "sw"}], ["bz", "space", "solar wind", {key: "bz"}],
+  ["flares", "flares", "flares", {key: "fl"}],
+  ["quake-count", "quakes", "seismic|usgs"], ["antipodal", "quakes", "seismic|usgs"], ["hazard-count", "quakes", "hazards|eonet"],
+  ["neo-count", "neo", "neo failed|cneos"],
+  ["same-block", "coincide", "coincide", {kind: "derived", note: "needs 2 event streams with enough history"}],
+  ["vix", "markets", "vix|cboe", {kind: "lag", note: "market data lags a day"}], ["sign-concordance", "markets", "markets|stooq|fred", {kind: "lag", note: "market data lags a day"}], ["joint-extremity", "markets", "markets|stooq|fred", {kind: "lag", note: "market data lags a day"}], ["absorption", "markets", "markets|stooq|fred", {kind: "lag", note: "market data lags a day"}], ["synchronicity-morck", "markets", "markets|stooq|fred", {kind: "lag", note: "market data lags a day"}],
+  ["pressure-extremes", "weather", "weather|open-meteo"], ["pressure-sign", "weather", "weather|open-meteo"],
+  ["last-digit", "digits", "digits", {kind: "derived", note: "needs 8 or more prices and counts"}]
+];
+const have = key => { const d = new Set(); for (const [k, v] of prev) if (v && v.o && v.o[key] != null) d.add(k); for (const [k, v] of omap) if (v[key] != null) d.add(k); return d.size; };
+const baseId = id => String(id).split(" ")[0], todayT = tests.get(todayIso) || [];
+const gotSet = new Set(todayT.map(t => t.c + ":" + baseId(t.id)));
+const received = [], missing = {};
+for (const [id, c, pat, opt = {}] of EXPECT) {
+  if (gotSet.has(c + ":" + id) || (id === "calendar" && todayT.some(t => t.c === "calendar"))) { received.push(c + ":" + id); continue; }
+  const w = pat ? warns.find(x => new RegExp(pat, "i").test(x)) : null;
+  let why;
+  if (w) why = "error: " + w.replace(/^[^:]*:\s*/, "").slice(0, 110);
+  else if (opt.kind === "opt" && !process.env.X_BEARER_TOKEN) why = "optional: X_BEARER_TOKEN not set";
+  else if (opt.key && have(opt.key) < 12) why = `stored history ${have(opt.key)} of 12 days`;
+  else if (opt.note) why = opt.note;
+  else if (id === "visitor-reports") why = "needs GITHUB_REPOSITORY";
+  else why = "source returned nothing usable for today";
+  missing[c + ":" + id] = why;
+}
+const todayRec = days[todayIso];
+const diag = {date: todayIso, received, missing, clusters: Object.keys((work.get(todayIso) || {cp: {}}).cp), j: todayRec ? todayRec.j : null};
 const keys = Object.keys(days).sort();
 const body = keys.map(k => `  ${JSON.stringify(k)}:${JSON.stringify(days[k])}`).join(",\n");
-await writeFile(FILE, `{\n"updated":${JSON.stringify(new Date().toISOString())},\n"unit":"1 jung = 1/12 bit of surprise; 144 jungs = p of 1 in 4096",\n"run":${JSON.stringify({tests: counts, warnings: warns.slice(0, 40).map(w => w.slice(0, 160))})},\n"days":{\n${body}\n}\n}\n`);
+await writeFile(FILE, `{\n"updated":${JSON.stringify(new Date().toISOString())},\n"unit":"1 jung = 1/12 bit of surprise; 144 jungs = p of 1 in 4096",\n"run":${JSON.stringify({tests: counts, warnings: warns.slice(0, 40).map(w => w.slice(0, 160))})},\n"diag":${JSON.stringify(diag)},\n"days":{\n${body}\n}\n}\n`);
 const scored = keys.filter(k => days[k].j != null).length;
 console.log(`history.json: ${keys.length} days, ${scored} scored`);

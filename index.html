@@ -84,6 +84,14 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .pop-body{overflow:auto;padding:10px 12px;flex:1;min-height:0}
 .mo{margin-bottom:14px}.mo h3{margin:0 0 4px;font-size:12px;font-weight:900}
 .cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.pop-panel.wide{width:min(94vw,540px);max-height:min(86vh,720px);max-height:min(86dvh,720px)}
+.dg{margin-bottom:12px}
+.dg h3{margin:0 0 3px;font-size:12px;font-weight:900;display:flex;justify-content:space-between;border-bottom:1px solid var(--fg)}
+.dg div{font-size:12px;line-height:1.5}
+.dg .ok::before{content:"\25A0  "}
+.dg .no{color:var(--mute)}.dg .no::before{content:"\25A1  "}
+.dg-sum{font-size:12px;margin-bottom:12px;line-height:1.5}
+.dg-w{font-size:11px;color:var(--mute);line-height:1.4;margin:2px 0}
 .cc{all:unset;box-sizing:border-box;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#000;background:var(--panel);cursor:pointer}
 .cc.gh{background:none;border:1px dotted var(--fg);color:var(--fg)}
 .cc.fc:not(.gh){background-image:repeating-linear-gradient(135deg,transparent 0 4px,var(--bg) 4px 7px)}
@@ -117,8 +125,14 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
   <section class="chart"><svg id="chart" role="img" aria-label="Jungs over eleven days"></svg></section>
   <section class="arrows"><div class="drv" id="drv"></div></section>
   <div class="legend" id="legend"></div>
-  <div class="status"><button class="calbtn" id="calbtn" type="button">Calendar</button><a class="calbtn" id="repbtn" href="#" target="_blank" rel="noopener" hidden>Report</a><span id="status">Awaiting history.</span></div>
+  <div class="status"><button class="calbtn" id="calbtn" type="button">Calendar</button><button class="calbtn" id="diagbtn" type="button">Diagnose</button><a class="calbtn" id="repbtn" href="#" target="_blank" rel="noopener" hidden>Report</a><span id="status">Awaiting history.</span></div>
 </main>
+<div class="pop" id="diagpop" hidden role="dialog" aria-modal="true" aria-label="Diagnose">
+  <div class="pop-panel wide">
+    <div class="pop-head"><button class="pop-x" id="diagx" type="button" aria-label="Close">&times;</button></div>
+    <div class="pop-body" id="diagbody"></div>
+  </div>
+</div>
 <div class="pop" id="calpop" hidden role="dialog" aria-modal="true" aria-label="Calendar">
   <div class="pop-panel">
     <div class="pop-head"><button class="pop-x" id="calx" type="button" aria-label="Close">&times;</button></div>
@@ -396,12 +410,12 @@ function cleanDoc(dt,x){
   var ph=function(v){return typeof v==="number"&&v>=0&&v<1?v:null;};
   return{date:dt,j:j,c:c,fc:x.fc===true,m:x.m&&typeof x.m==="object"?{l:ph(x.m.l),p:ph(x.m.p),d:ph(x.m.d)}:null};
 }
-var UPDATED=null;
+var UPDATED=null,DIAG=null,RUN=null;
 function loadHistory(){
   return fetch("history.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("http");return r.json();}).then(function(j){
     var dd=(j&&j.days)||{};
     Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h)HIST[dt]=h;});
-    UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;
+    UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;DIAG=j&&j.diag&&typeof j.diag==="object"?j.diag:null;RUN=j&&j.run&&typeof j.run==="object"?j.run:null;
   });
 }
 // ---- calendar pop-up: every recorded date
@@ -443,6 +457,32 @@ function buildCal(){
     box.appendChild(g);body.appendChild(box);
   });
 }
+function buildDiag(){
+  var b=document.getElementById("diagbody");b.innerHTML="";
+  function line(parent,cls,text,sub){var d=document.createElement("div");d.className=cls;d.textContent=text;if(sub){var s=document.createElement("small");s.textContent=" \u2014 "+sub;d.appendChild(s);}parent.appendChild(d);}
+  if(!DIAG){var n=document.createElement("div");n.className="dg-sum";n.textContent="No diagnostics yet. Run the update job once.";b.appendChild(n);return;}
+  var rec=Array.isArray(DIAG.received)?DIAG.received:[],mis=DIAG.missing&&typeof DIAG.missing==="object"?DIAG.missing:{},mk=Object.keys(mis);
+  var sum=document.createElement("div");sum.className="dg-sum";
+  var cl=Array.isArray(DIAG.clusters)?DIAG.clusters.length:0;
+  sum.textContent=String(DIAG.date)+": "+rec.length+" of "+(rec.length+mk.length)+" factors received. "+cl+" cluster"+(cl===1?"":"s")+" with data, 3 needed to score."+(UPDATED&&!isNaN(UPDATED)?" Job ran "+iso(UPDATED)+" "+hhmmu(UPDATED)+" UTC.":"");
+  b.appendChild(sum);
+  CLUSTERS.forEach(function(c){
+    var r=rec.filter(function(x){return x.indexOf(c.id+":")===0;}),m=mk.filter(function(x){return x.indexOf(c.id+":")===0;});
+    if(!r.length&&!m.length)return;
+    var box=document.createElement("div");box.className="dg";
+    var h3=document.createElement("h3"),a=document.createElement("span"),z=document.createElement("span");a.textContent=c.name;z.textContent=r.length+" / "+(r.length+m.length);h3.appendChild(a);h3.appendChild(z);box.appendChild(h3);
+    r.forEach(function(x){line(box,"ok",x.slice(c.id.length+1));});
+    m.forEach(function(x){line(box,"no",x.slice(c.id.length+1),String(mis[x]));});
+    b.appendChild(box);
+  });
+  if(RUN&&Array.isArray(RUN.warnings)&&RUN.warnings.length){var wt=document.createElement("h3");wt.className="dg-sum";wt.textContent="Job warnings";wt.style.fontWeight="900";b.appendChild(wt);RUN.warnings.forEach(function(w){line(b,"dg-w",String(w));});}
+}
+var dpop=document.getElementById("diagpop"),dbtn=document.getElementById("diagbtn");
+function openDiag(){buildDiag();dpop.hidden=false;document.getElementById("diagx").focus();}
+function closeDiag(){dpop.hidden=true;dbtn.focus();}
+dbtn.onclick=openDiag;document.getElementById("diagx").onclick=closeDiag;
+dpop.onclick=function(e){if(e.target===dpop)closeDiag();};
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!dpop.hidden)closeDiag();});
 function openCal(){buildCal();pop.hidden=false;showDay(dates[sel]);document.getElementById("calx").focus();}
 function closeCal(){pop.hidden=true;calBtn.focus();}
 var rb=document.getElementById("repbtn"),gh=/^([^.]+)\.github\.io$/.exec(location.hostname),rp=location.pathname.split("/")[1];
