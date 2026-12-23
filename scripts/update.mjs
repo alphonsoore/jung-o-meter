@@ -51,7 +51,7 @@ const addCol = (c, p) => (cols.get(c) || cols.set(c, []).get(c)).push(p);
 for (const [d, v] of prev) { if (!win.includes(d) && !(v.s && v.j === undefined)) days[d] = v; if (v.cp && !v.fc && !win.includes(d)) for (const [c, p] of Object.entries(v.cp)) addCol(c, p); }
 for (const d of win) {
   const was = prev.get(d), o = {...((was && was.o) || {}), ...(omap.get(d) || {})};
-  if (was && was.j != null && !was.fc && d < todayIso) { days[d] = {...was, ...(mmap.has(d) && !was.m ? {m: mmap.get(d)} : {}), ...(Object.keys(o).length ? {o} : {})}; if (was.cp && !was.fc) for (const [c, p] of Object.entries(was.cp)) addCol(c, p); continue; }
+  if (was && was.j != null && was.v === 2 && !was.fc && d < todayIso) { days[d] = {...was, ...(mmap.has(d) && !was.m ? {m: mmap.get(d)} : {}), ...(Object.keys(o).length ? {o} : {})}; if (was.cp && !was.fc) for (const [c, p] of Object.entries(was.cp)) addCol(c, p); continue; }
   const byC = new Map();
   for (const t of tests.get(d) || []) if (t.p != null && isFinite(t.p)) (byC.get(t.c) || byC.set(t.c, []).get(t.c)).push(t.p);
   const cp = {}; for (const [c, ps] of byC) cp[c] = sidak(Math.min(...ps), ps.length); // look-elsewhere correction within a cluster
@@ -61,7 +61,7 @@ for (const d of win) {
 // ---- pass 2: combine clusters (Fisher), then calibrate by permutation against the clusters' own history
 const rand = rng(20260101);
 for (const [d, {was, o, cp}] of work) {
-  const cl = Object.keys(cp), rec = {fc: d > todayIso};
+  const all = Object.keys(cp), ready = all.filter(c => (cols.get(c) || []).length >= MIN_PERM), cl = ready.length >= MIN_CLUSTERS ? ready : all, rec = {fc: d > todayIso, v: 2};
   if (cl.length >= MIN_CLUSTERS) {
     const f = fisherP(cl.map(c => cp[c]));
     let P = f.p, pp = null;
@@ -73,7 +73,7 @@ for (const [d, {was, o, cp}] of work) {
       raw.map((x, i) => [x - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (rem > 0) { fl[i]++; rem--; } });
       cl.forEach((c, i) => { share[c] = fl[i]; });
     } else cl.forEach(c => { share[c] = 0; });
-    Object.assign(rec, {j, k: cl.length, c: share, cp: Object.fromEntries(cl.map(c => [c, Number(cp[c].toPrecision(3))])), pf: Number(f.p.toPrecision(3))});
+    Object.assign(rec, {j, k: cl.length, c: share, cp: Object.fromEntries(all.map(c => [c, Number(cp[c].toPrecision(3))])), pf: Number(f.p.toPrecision(3))});
     if (pp != null) rec.pp = Number(pp.toPrecision(3));
   } else rec.j = null;
   const nr = rng(hash(d)); rec.nc = Math.round(-Math.log2(fisherP(Array.from({length: 12}, () => nr())).p) * 100) / 100; // negative control: pure noise through the same combiner

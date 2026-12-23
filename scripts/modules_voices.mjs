@@ -15,7 +15,7 @@ async function bsky() {
   for (const q of PHRASES) {
     let cursor = "";
     for (let pg = 0; pg < 5; pg++) {
-      const j = await get(`https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${enc('"' + q + '"')}&limit=100&sort=latest&since=${enc(since)}${cursor ? "&cursor=" + enc(cursor) : ""}`);
+      const j = await get(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${enc('"' + q + '"')}&limit=100&sort=latest&since=${enc(since)}${cursor ? "&cursor=" + enc(cursor) : ""}`);
       if (!j || !j.posts || !j.posts.length) break;
       for (const p of j.posts) { posts++; authors.add(p.author && p.author.did); }
       cursor = j.cursor; if (!cursor) break;
@@ -100,6 +100,7 @@ export async function testimony(ctx) {
 
 // ============ news: coverage of coincidence vocabulary ============
 async function gdelt(q) {
+  await new Promise(r => setTimeout(r, process.env.GITHUB_ACTIONS ? 6000 : 0)); // GDELT rate limit
   const j = await get(`https://api.gdeltproject.org/api/v2/doc/doc?query=${enc(q)}&mode=timelinevol&timespan=12m&format=json`);
   const sum = new Map(), cnt = new Map();
   for (const s of (j && j.timeline) || []) for (const x of s.data || []) { const t = String(x.date), d = `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`; sum.set(d, (sum.get(d) || 0) + x.value); cnt.set(d, (cnt.get(d) || 0) + 1); }

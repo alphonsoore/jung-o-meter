@@ -96,3 +96,4 @@ Decisions: no hand weights (p-values + clusters + permutation replace weighting)
 5. Setup the user must do: create issue label `report`; optional secret `X_BEARER_TOKEN` (X counts API, about $0.005 per request); Settings > Actions > permissions Read and write; run workflow with backfill 365 once.
 6. Run time: daily about 2-4 minutes; backfill 365 longer (GDELT, arXiv, Stooq sleeps are deliberate).
 - Past scores computed on or after their date are frozen. Diagnostics are stored per day (`dg`).
+- Clusters with under 30 stored values do not score (scores carry `v: 2`; older ones are rescored if inside the run window). Stooq dropped (403), FRED only.

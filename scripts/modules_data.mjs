@@ -16,6 +16,7 @@ async function wiki(project, title, fromMs, toMs) {
   return m;
 }
 async function gdelt(q) {
+  await new Promise(r => setTimeout(r, process.env.GITHUB_ACTIONS ? 6000 : 0)); // GDELT rate limit
   const j = await get(`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=timelinevol&timespan=12m&format=json`);
   const sum = new Map(), cnt = new Map();
   for (const s of (j && j.timeline) || []) for (const x of s.data || []) { const t = String(x.date), d = `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`; sum.set(d, (sum.get(d) || 0) + x.value); cnt.set(d, (cnt.get(d) || 0) + 1); }
@@ -180,7 +181,6 @@ export async function markets(ctx) {
     for (const d of ctx.win) { addTest(tests, d, {c: "markets", id: "vix", p: rankP(vix, d, {tail: "hi", minN: 60})}); if (vix.has(d)) pushInt(ctx, d, vix.get(d) * 100); }
   } catch (e) { ctx.warn("vix: " + e.message); }
   const close = new Map();
-  for (const s of STOOQ) { try { const c = await stooq(s); if (c.size >= 200) close.set(s, c); await sleep(400); } catch (e) { ctx.warn("stooq " + s + ": " + e.message); } }
   for (const [id, twin] of FRED) { if (twin && close.has(twin)) continue; try { const c = await fred(id); if (c.size >= 200) close.set(id, c); await sleep(300); } catch (e) { ctx.warn("fred " + id + ": " + e.message); } }
   const ret = new Map();
   for (const [s, c] of close) { const r = new Map(); let pd = null; for (const d of [...c.keys()].sort()) { if (pd) r.set(d, c.get(d) / c.get(pd) - 1); pd = d; } ret.set(s, r); }
