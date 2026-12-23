@@ -42,7 +42,7 @@ Hosting: public GitHub repo, Pages from `main` root. No database. The job commit
 4. Permutation calibration (`permP`, B=2000): each cluster drawn independently from its own history (`cp` of past non-forecast days, >= 30 values per cluster, MIN_PERM). Final P = permutation p; before enough history, plain Fisher p. Calibration is in-sample by design (self-calibrating); slightly conservative on short histories (mock: 1.26 mean bits at 120 days, 1.45 at 200).
 5. bits = -log2 P; jungs = round(12 * bits), clamp 0..144 (144 = p of 1 in 4096). Typical day about 17 jungs.
 6. Jungs split across clusters by -ln p_c (largest remainder) into `c`, used for the arrow field.
-7. Days: window = today-10 .. today+5 (backfill extends back). Days older than 3 days with a score are frozen. Legacy entries with `s` and no `j` are dropped. `fc` = date > today (display ignores it; the date decides).
+7. Days: window = today-10 .. today+5 (backfill extends back). A score computed on or after its date is frozen once the date is past. Legacy entries with `s` and no `j` are dropped. `fc` = date > today (display ignores it; the date decides).
 8. Controls (stored, not scored): `ctl` = Laplace resonance deviation (should be near 0 on real data); `nc` = pure noise through the combiner (mean ~1.44 bits).
 9. Null-value convention: a missing source yields no test; never a value.
 
@@ -95,3 +95,4 @@ Decisions: no hand weights (p-values + clusters + permutation replace weighting)
 4. Possible: per-day coverage display (currently hidden by design), recency weighting, an optional "risk of tomorrow" readout (the forecast already uses only computable factors: phases, calendar, close approaches, Kp forecast, pressure forecast, astro clock events).
 5. Setup the user must do: create issue label `report`; optional secret `X_BEARER_TOKEN` (X counts API, about $0.005 per request); Settings > Actions > permissions Read and write; run workflow with backfill 365 once.
 6. Run time: daily about 2-4 minutes; backfill 365 longer (GDELT, arXiv, Stooq sleeps are deliberate).
+- Past scores computed on or after their date are frozen. Diagnostics are stored per day (`dg`).

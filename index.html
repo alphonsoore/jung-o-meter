@@ -369,8 +369,9 @@ function fitArrows(){
   var box=document.getElementById("drv");
   for(var z=56;z>=6;z-=2){box.style.setProperty("--as",z+"px");if(box.scrollHeight<=box.clientHeight+1&&box.scrollWidth<=box.clientWidth+1)break;}
 }
+var PICK=null;
 function select(i){
-  sel=i;var v=vals[i],has=v!==null,bd=has?band(v,i):["","ghost"],dd=dOf(i),gh=bd[1]==="ghost";
+  PICK=null;sel=i;var v=vals[i],has=v!==null,bd=has?band(v,i):["","ghost"],dd=dOf(i),gh=bd[1]==="ghost";
   btns.forEach(function(b,k){b.setAttribute("aria-pressed",k===i);});
   document.getElementById("big").innerHTML=has?v:'<span class="gnum"></span>';
   var tag=document.getElementById("band");
@@ -414,7 +415,7 @@ var UPDATED=null,DIAG=null,RUN=null;
 function loadHistory(){
   return fetch("history.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("http");return r.json();}).then(function(j){
     var dd=(j&&j.days)||{};
-    Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h)HIST[dt]=h;});
+    Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h){h.dg=dd[dt].dg;h.cp=dd[dt].cp;HIST[dt]=h;}});
     UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;DIAG=j&&j.diag&&typeof j.diag==="object"?j.diag:null;RUN=j&&j.run&&typeof j.run==="object"?j.run:null;
   });
 }
@@ -432,7 +433,7 @@ function showDay(dt){
   rd.children[3].innerHTML=phaseSvg(m&&m.l!=null?m.l:moonPhase(d),"var(--yellow)",0)+phaseSvg(m&&m.p!=null?m.p:null,"var(--red)",1)+phaseSvg(m&&m.d!=null?m.d:null,"var(--blue)",2);
   var prev=document.querySelector(".cc.sel");if(prev)prev.classList.remove("sel");
   var cell=document.querySelector('.cc[data-d="'+dt+'"]');if(cell)cell.classList.add("sel");
-  var wi=dates.indexOf(dt);if(wi>=0)select(wi);
+  var wi=dates.indexOf(dt);if(wi>=0)select(wi);PICK=dt;
 }
 function buildCal(){
   var body=document.getElementById("calbody");body.innerHTML="";
@@ -460,22 +461,23 @@ function buildCal(){
 function buildDiag(){
   var b=document.getElementById("diagbody");b.innerHTML="";
   function line(parent,cls,text,sub){var d=document.createElement("div");d.className=cls;d.textContent=text;if(sub){var s=document.createElement("small");s.textContent=" \u2014 "+sub;d.appendChild(s);}parent.appendChild(d);}
-  if(!DIAG){var n=document.createElement("div");n.className="dg-sum";n.textContent="No diagnostics yet. Run the update job once.";b.appendChild(n);return;}
-  var rec=Array.isArray(DIAG.received)?DIAG.received:[],mis=DIAG.missing&&typeof DIAG.missing==="object"?DIAG.missing:{},mk=Object.keys(mis);
+  var dt=PICK||dates[sel],h=HIST[dt]||{},g=h.dg;
+  if(!g){var n=document.createElement("div");n.className="dg-sum";n.textContent=dt+": "+(h.j==null?"no score":h.j+" jungs, computed from data")+". Factor detail not recorded.";b.appendChild(n);return;}
+  var rec=Array.isArray(g.r)?g.r:[],mis=g.m&&typeof g.m==="object"?g.m:{},mk=Object.keys(mis);
   var sum=document.createElement("div");sum.className="dg-sum";
-  var cl=Array.isArray(DIAG.clusters)?DIAG.clusters.length:0;
-  sum.textContent=String(DIAG.date)+": "+rec.length+" of "+(rec.length+mk.length)+" factors received. "+cl+" cluster"+(cl===1?"":"s")+" with data, 3 needed to score."+(UPDATED&&!isNaN(UPDATED)?" Job ran "+iso(UPDATED)+" "+hhmmu(UPDATED)+" UTC.":"");
+  var cp=h.cp||{},cl=Object.keys(rec.reduce(function(o,x){o[x.split(":")[0]]=1;return o;},{})).length;
+  sum.textContent=dt+": "+(h.j==null?"no score":h.j+" jungs")+". "+rec.length+" of "+(rec.length+mk.length)+" factors received. "+cl+" clusters with data, 3 needed to score.";
   b.appendChild(sum);
   CLUSTERS.forEach(function(c){
     var r=rec.filter(function(x){return x.indexOf(c.id+":")===0;}),m=mk.filter(function(x){return x.indexOf(c.id+":")===0;});
     if(!r.length&&!m.length)return;
     var box=document.createElement("div");box.className="dg";
-    var h3=document.createElement("h3"),a=document.createElement("span"),z=document.createElement("span");a.textContent=c.name;z.textContent=r.length+" / "+(r.length+m.length);h3.appendChild(a);h3.appendChild(z);box.appendChild(h3);
+    var h3=document.createElement("h3"),a=document.createElement("span"),z=document.createElement("span");a.textContent=c.name;z.textContent=r.length+" / "+(r.length+m.length)+(cp[c.id]!=null?"  p="+cp[c.id]:"");h3.appendChild(a);h3.appendChild(z);box.appendChild(h3);
     r.forEach(function(x){line(box,"ok",x.slice(c.id.length+1));});
     m.forEach(function(x){line(box,"no",x.slice(c.id.length+1),String(mis[x]));});
     b.appendChild(box);
   });
-  if(RUN&&Array.isArray(RUN.warnings)&&RUN.warnings.length){var wt=document.createElement("h3");wt.className="dg-sum";wt.textContent="Job warnings";wt.style.fontWeight="900";b.appendChild(wt);RUN.warnings.forEach(function(w){line(b,"dg-w",String(w));});}
+  if(dt===iso(new Date())&&RUN&&Array.isArray(RUN.warnings)&&RUN.warnings.length){var wt=document.createElement("h3");wt.className="dg-sum";wt.textContent="Job warnings";wt.style.fontWeight="900";b.appendChild(wt);RUN.warnings.forEach(function(w){line(b,"dg-w",String(w));});}
 }
 var dpop=document.getElementById("diagpop"),dbtn=document.getElementById("diagbtn");
 function openDiag(){buildDiag();dpop.hidden=false;document.getElementById("diagx").focus();}

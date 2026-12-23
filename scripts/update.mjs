@@ -14,12 +14,12 @@ import {attention, space, seismic, neo, coincide, markets, weather, culture, dig
 import {testimony, news, echo, archives, hazards} from "./modules_voices.mjs";
 
 const FILE = process.env.HISTORY_FILE || fileURLToPath(new URL("../history.json", import.meta.url));
-const AHEAD = 5, BEHIND = 10, FREEZE = 3, MIN_CLUSTERS = 3, MIN_PERM = 30;
+const AHEAD = 5, BEHIND = 10, MIN_CLUSTERS = 3, MIN_PERM = 30;
 const BACKFILL = Math.max(0, parseInt(process.env.BACKFILL_DAYS || "0", 10) || 0);
 const n = new Date(), today = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());
 const startMs = today - Math.max(BEHIND, BACKFILL) * DAY, endMs = today + AHEAD * DAY;
 const win = []; for (let t = startMs; t <= endMs; t += DAY) win.push(iso(t));
-const todayIso = iso(today), frozenBefore = iso(today - FREEZE * DAY);
+const todayIso = iso(today);
 
 const old = JSON.parse(await readFile(FILE, "utf8").catch(() => '{"days":{}}'));
 const prev = new Map(Object.entries(old.days || {}));
@@ -51,7 +51,7 @@ const addCol = (c, p) => (cols.get(c) || cols.set(c, []).get(c)).push(p);
 for (const [d, v] of prev) { if (!win.includes(d) && !(v.s && v.j === undefined)) days[d] = v; if (v.cp && !v.fc && !win.includes(d)) for (const [c, p] of Object.entries(v.cp)) addCol(c, p); }
 for (const d of win) {
   const was = prev.get(d), o = {...((was && was.o) || {}), ...(omap.get(d) || {})};
-  if (was && was.j != null && d < frozenBefore) { days[d] = {...was, ...(mmap.has(d) && !was.m ? {m: mmap.get(d)} : {}), ...(Object.keys(o).length ? {o} : {})}; if (was.cp && !was.fc) for (const [c, p] of Object.entries(was.cp)) addCol(c, p); continue; }
+  if (was && was.j != null && !was.fc && d < todayIso) { days[d] = {...was, ...(mmap.has(d) && !was.m ? {m: mmap.get(d)} : {}), ...(Object.keys(o).length ? {o} : {})}; if (was.cp && !was.fc) for (const [c, p] of Object.entries(was.cp)) addCol(c, p); continue; }
   const byC = new Map();
   for (const t of tests.get(d) || []) if (t.p != null && isFinite(t.p)) (byC.get(t.c) || byC.set(t.c, []).get(t.c)).push(t.p);
   const cp = {}; for (const [c, ps] of byC) cp[c] = sidak(Math.min(...ps), ps.length); // look-elsewhere correction within a cluster
@@ -104,21 +104,22 @@ const EXPECT = [
   ["last-digit", "digits", "digits", {kind: "derived", note: "needs 8 or more prices and counts"}]
 ];
 const have = key => { const d = new Set(); for (const [k, v] of prev) if (v && v.o && v.o[key] != null) d.add(k); for (const [k, v] of omap) if (v[key] != null) d.add(k); return d.size; };
-const baseId = id => String(id).split(" ")[0], todayT = tests.get(todayIso) || [];
-const gotSet = new Set(todayT.map(t => t.c + ":" + baseId(t.id)));
-const received = [], missing = {};
-for (const [id, c, pat, opt = {}] of EXPECT) {
-  if (gotSet.has(c + ":" + id) || (id === "calendar" && todayT.some(t => t.c === "calendar"))) { received.push(c + ":" + id); continue; }
-  const w = pat ? warns.find(x => new RegExp(pat, "i").test(x)) : null;
-  let why;
-  if (w) why = "error: " + w.replace(/^[^:]*:\s*/, "").slice(0, 110);
-  else if (opt.kind === "opt" && !process.env.X_BEARER_TOKEN) why = "optional: X_BEARER_TOKEN not set";
-  else if (opt.key && have(opt.key) < 12) why = `stored history ${have(opt.key)} of 12 days`;
-  else if (opt.note) why = opt.note;
-  else if (id === "visitor-reports") why = "needs GITHUB_REPOSITORY";
-  else why = "source returned nothing usable for today";
-  missing[c + ":" + id] = why;
+const baseId = id => String(id).split(" ")[0];
+function diagnose(d) {
+  const dt = tests.get(d) || [], got = new Set(dt.map(t => t.c + ":" + baseId(t.id))), r = [], m = {};
+  for (const [id, c, pat, opt = {}] of EXPECT) {
+    if (got.has(c + ":" + id) || (id === "calendar" && dt.some(t => t.c === "calendar"))) { r.push(c + ":" + id); continue; }
+    const w = pat ? warns.find(x => new RegExp(pat, "i").test(x)) : null;
+    m[c + ":" + id] = d > todayIso ? "not computable for a future date"
+      : w ? "error: " + w.replace(/^[^:]*:\s*/, "").slice(0, 110)
+      : opt.kind === "opt" && !process.env.X_BEARER_TOKEN ? "optional: X_BEARER_TOKEN not set"
+      : opt.key && have(opt.key) < 12 ? `stored history ${have(opt.key)} of 12 days`
+      : opt.note || (id === "visitor-reports" ? "needs GITHUB_REPOSITORY" : "source returned nothing usable for this date");
+  }
+  return {r, m};
 }
+for (const d of work.keys()) if (days[d]) days[d].dg = diagnose(d);
+const {r: received, m: missing} = diagnose(todayIso);
 const todayRec = days[todayIso];
 const diag = {date: todayIso, received, missing, clusters: Object.keys((work.get(todayIso) || {cp: {}}).cp), j: todayRec ? todayRec.j : null};
 const keys = Object.keys(days).sort();
