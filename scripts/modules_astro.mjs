@@ -1,3 +1,4 @@
+import {rng} from "./lib.mjs";
 // Phase concordance (Horizons) and calendar predicates.
 import {DAY, iso, get, sleep, moonPhase, phaseP, resultant, bestSubset, sidak, binomTail} from "./lib.mjs";
 
@@ -36,6 +37,13 @@ function crossings(times, vals, step) { // instants at which a cyclic series (de
     for (let k = Math.ceil(lo / step); k * step <= hi; k++) { const f = (k * step - a) / d; if (f >= 0 && f <= 1) out.push(times[i - 1] + f * (times[i] - times[i - 1])); }
   }
   return out;
+}
+// most planets inside one 20 degree wedge; null = 8 uniform longitudes (seeded Monte Carlo)
+export const maxAligned = L => Math.max(...L.map(a => L.filter(b => (b - a + 360) % 360 <= 20).length));
+let TAIL = null;
+function alignedP(k) {
+  if (!TAIL) { const r = rng(88), n = 100000; TAIL = Array(10).fill(0); for (let i = 0; i < n; i++) { const m = maxAligned(Array.from({length: 8}, () => r() * 360)); for (let j = 0; j <= m; j++) TAIL[j] += 1 / n; } }
+  return Math.min(1, Math.max(TAIL[k], 1e-5));
 }
 export async function astro(ctx) {
   const win = ctx.win, tests = new Map(), mOut = new Map(), ctl = new Map();
@@ -77,11 +85,13 @@ export async function astro(ctx) {
     if (pk.every(k => L[k] != null)) {
       T.push({c: "phase", id: "planets", p: phaseP(resultant(pk.map(k => L[k] / 360)), 8)});
       let k = 0; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) { const dl = Math.abs(L[pk[a]] - L[pk[b]]); if (Math.min(dl, 360 - dl) < 10) k++; }
+      T.push({c: "phase", id: "aligned", p: alignedP(maxAligned(pk.map(k => L[k])))});
       T.push({c: "phase", id: "conjunctions", p: binomTail(k, 28, 20 / 360)});
     }
     if (slow.length >= 6) for (const k of [2, 3, 4]) { const b = bestSubset(slow, k); T.push({c: "phase", id: "slow" + k, p: sidak(phaseP(b.R, k), b.count)}); }
     tests.set(d, T);
-    if (P.luna != null && P.phobos != null && P.deimos != null) mOut.set(d, {l: P.luna, p: P.phobos, d: P.deimos});
+    const B = {sun: carrington(d)}; for (const k of SLOW) if (k !== "luna" && P[k] != null) B[k] = Math.round(P[k] * 1e4) / 1e4;
+    mOut.set(d, {...(P.luna != null ? {l: P.luna} : {}), b: B});
     const J = jl.get(d);
     if (J.io != null && J.europa != null && J.ganymede != null) { // Laplace resonance control
       const x = ((J.io - 3 * J.europa + 2 * J.ganymede) % 360 + 360) % 360; ctl.set(d, Math.round(Math.abs(((x - 180 + 540) % 360) - 180) * 100) / 100);

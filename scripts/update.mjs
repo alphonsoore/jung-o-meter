@@ -11,6 +11,7 @@ import {fileURLToPath} from "node:url";
 import {DAY, iso, clamp, rng, fisherP, sidak, permP} from "./lib.mjs";
 import {astro, calendar} from "./modules_astro.mjs";
 import {attention, space, seismic, neo, coincide, markets, weather, culture, digits} from "./modules_data.mjs";
+import {iching} from "./modules_iching.mjs";
 import {testimony, news, echo, archives, hazards} from "./modules_voices.mjs";
 
 const FILE = process.env.HISTORY_FILE || fileURLToPath(new URL("../history.json", import.meta.url));
@@ -29,14 +30,15 @@ const ctx = {win, today, todayIso, startMs, endMs, prev, shared: {astro: new Map
 
 const ORDER = [["astro", astro], ["calendar", calendar], ["attention", attention], ["testimony", testimony], ["news", news], ["echo", echo], ["archives", archives],
   ["space", space], ["seismic", seismic], ["neo", neo], ["hazards", hazards], ["markets", markets], ["coincide", coincide], ["weather", weather], ["culture", culture], ["digits", digits]];
-const tests = new Map(), omap = new Map(), mmap = new Map(), ctlmap = new Map();
+const tests = new Map(), omap = new Map(), mmap = new Map(), ctlmap = new Map(), icmap = new Map();
 let feeds = 0;
-for (const [name, fn] of ORDER) {
+for (const [name, fn] of [...ORDER, ["iching", iching]]) {
   try {
     const r = await fn(ctx); let cnt = 0;
     for (const [d, T] of r.tests || []) { if (!tests.has(d)) tests.set(d, []); tests.get(d).push(...T); cnt += T.length; }
     for (const [d, v] of r.o || []) omap.set(d, {...(omap.get(d) || {}), ...v});
     for (const [d, v] of r.m || []) mmap.set(d, v);
+    for (const [d, v] of r.ic || []) icmap.set(d, v);
     for (const [d, v] of r.ctl || []) ctlmap.set(d, v);
     if (cnt && !["astro", "calendar", "digits"].includes(name)) feeds++;
     counts[name] = cnt; console.log(`${name}: ${cnt} tests`);
@@ -51,7 +53,7 @@ const addCol = (c, p) => (cols.get(c) || cols.set(c, []).get(c)).push(p);
 for (const [d, v] of prev) { if (!win.includes(d) && !(v.s && v.j === undefined)) days[d] = v; if (v.cp && !v.fc && !win.includes(d)) for (const [c, p] of Object.entries(v.cp)) addCol(c, p); }
 for (const d of win) {
   const was = prev.get(d), o = {...((was && was.o) || {}), ...(omap.get(d) || {})};
-  if (was && was.j != null && was.v === 2 && !was.fc && d < todayIso) { days[d] = {...was, ...(mmap.has(d) && !was.m ? {m: mmap.get(d)} : {}), ...(Object.keys(o).length ? {o} : {})}; if (was.cp && !was.fc) for (const [c, p] of Object.entries(was.cp)) addCol(c, p); continue; }
+  if (was && was.j != null && was.v === 3 && !was.fc && d < todayIso) { days[d] = {...was, ...(mmap.has(d) && !was.m ? {m: mmap.get(d)} : {}), ...(Object.keys(o).length ? {o} : {})}; if (was.cp && !was.fc) for (const [c, p] of Object.entries(was.cp)) addCol(c, p); continue; }
   const byC = new Map();
   for (const t of tests.get(d) || []) if (t.p != null && isFinite(t.p)) (byC.get(t.c) || byC.set(t.c, []).get(t.c)).push(t.p);
   const cp = {}; for (const [c, ps] of byC) cp[c] = sidak(Math.min(...ps), ps.length); // look-elsewhere correction within a cluster
@@ -60,8 +62,10 @@ for (const d of win) {
 }
 // ---- pass 2: combine clusters (Fisher), then calibrate by permutation against the clusters' own history
 const rand = rng(20260101);
+const METERS = {phase: ["phase"], weather: ["weather", "quakes"], space: ["space", "flares", "neo"]};
+const METER_OF = Object.fromEntries(Object.entries(METERS).flatMap(([m, g]) => g.map(c => [c, m])));
 for (const [d, {was, o, cp}] of work) {
-  const all = Object.keys(cp), ready = all.filter(c => (cols.get(c) || []).length >= MIN_PERM), cl = ready.length >= MIN_CLUSTERS ? ready : all, rec = {fc: d > todayIso, v: 2};
+  const all = Object.keys(cp), main = all.filter(c => !METER_OF[c]), ready = main.filter(c => (cols.get(c) || []).length >= MIN_PERM), cl = ready.length >= MIN_CLUSTERS ? ready : main, rec = {fc: d > todayIso, v: 3};
   if (cl.length >= MIN_CLUSTERS) {
     const f = fisherP(cl.map(c => cp[c]));
     let P = f.p, pp = null;
@@ -76,11 +80,21 @@ for (const [d, {was, o, cp}] of work) {
     Object.assign(rec, {j, k: cl.length, c: share, cp: Object.fromEntries(all.map(c => [c, Number(cp[c].toPrecision(3))])), pf: Number(f.p.toPrecision(3))});
     if (pp != null) rec.pp = Number(pp.toPrecision(3));
   } else rec.j = null;
+  if (all.length) rec.cp = Object.fromEntries(all.map(c => [c, Number(cp[c].toPrecision(3))]));
+  if (icmap.has(d)) rec.ic = icmap.get(d);
+  const mt = {};
+  for (const [name, group] of Object.entries(METERS)) {
+    const have = all.filter(c => group.includes(c)), ok = have.filter(c => (cols.get(c) || []).length >= MIN_PERM), use = ok.length ? ok : have;
+    if (!use.length) continue;
+    const f = fisherP(use.map(c => cp[c])), P = ok.length ? permP(f.x, use, cols, rand) : f.p;
+    mt[name] = clamp(Math.round(-12 * Math.log2(Math.max(P, 1e-12))), 0, 144);
+  }
+  if (Object.keys(mt).length) rec.mt = mt;
   const nr = rng(hash(d)); rec.nc = Math.round(-Math.log2(fisherP(Array.from({length: 12}, () => nr())).p) * 100) / 100; // negative control: pure noise through the same combiner
   if (mmap.has(d)) rec.m = mmap.get(d); else if (was && was.m) rec.m = was.m;
   if (ctlmap.has(d)) rec.ctl = ctlmap.get(d); else if (was && was.ctl != null) rec.ctl = was.ctl;
   if (Object.keys(o).length) rec.o = o;
-  if (rec.j == null && !rec.m && !rec.o) continue;
+  if (rec.j == null && !rec.m && !rec.o && !rec.cp) continue;
   days[d] = rec;
 }
 
@@ -89,6 +103,7 @@ for (const [d, {was, o, cp}] of work) {
 const EXPECT = [
   ["slow-clocks", "phase", "astro|horizons"], ["planets", "phase", "planets|horizons"], ["conjunctions", "phase", "planets|horizons"], ["slow2", "phase", "astro|horizons"], ["slow3", "phase", "astro|horizons"], ["slow4", "phase", "astro|horizons"],
   ["calendar", "calendar", "calendar"],
+  ["aligned", "phase", "planets|horizons"], ["changing", "iching", "drand"], ["recurrence", "iching", "drand"],
   ["wiki-en", "attention", "wiki en", {kind: "lag", note: "Wikipedia pageviews publish a day late"}], ["wiki-intl", "attention", "wiki [a-z]{2}:", {kind: "lag", note: "Wikipedia pageviews publish a day late"}],
   ["visitor-reports", "testimony", "github reports"], ["bluesky", "testimony", "bluesky", {key: "bs"}], ["mastodon", "testimony", "mastodon", {key: "ma"}], ["x", "testimony", "x counts", {kind: "opt"}], ["hn", "testimony", "^hn"], ["psych-se", "testimony", "psych-se"], ["platforms-agree", "testimony", "", {kind: "derived", note: "needs 3 platforms the same day"}],
   ["gdelt", "news", "gdelt"], ["gnews", "news", "google news", {key: "gn"}], ["gnews-outlets", "news", "google news", {key: "gnd"}], ["wiki-edits", "news", "wiki recent", {key: "wrc"}],

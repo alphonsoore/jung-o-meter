@@ -48,7 +48,10 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .ar{height:clamp(12px,3vh,30px);display:flex;justify-content:center;align-items:center}
 .ar svg{height:100%;width:auto;display:block}
 .col{flex:1;min-height:0;position:relative;margin:2px -3px 0}
-.bar{position:absolute;left:18%;right:18%;bottom:0;border:1px solid var(--fg);border-bottom:0;background:var(--c)}
+.mts{position:absolute;right:4%;bottom:0;top:0;width:30%;display:flex;align-items:flex-end;justify-content:space-between}
+.mts i{width:28%;min-height:2px}.mt-phase{background:var(--blue)}.mt-weather{background:var(--green)}.mt-space{background:var(--red)}
+.mts i.gh{height:30%;border:1px dotted var(--fg)}
+.bar{position:absolute;left:8%;right:40%;bottom:0;border:1px solid var(--fg);border-bottom:0;background:var(--c)}
 .day.fc .bar{background:repeating-linear-gradient(135deg,var(--c) 0 5px,var(--bg) 5px 10px)}
 .rg{position:absolute;top:3px;right:3px;line-height:0}
 .rg svg{width:clamp(9px,2.4cqw,15px);height:auto}
@@ -57,8 +60,8 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .gv{display:inline-block;width:62%;height:.85em;border:1px dotted var(--fg)}
 .day .bar.gh,.day.fc .bar.gh{background:none;border:1px dotted var(--fg)}
 .legend span.gh{background:transparent;border:1px dotted var(--fg);color:transparent}
-.moons{display:flex;align-items:center;gap:clamp(5px,1.2vmin,12px);margin-left:clamp(6px,1.4vmin,16px)}
-.moons svg{height:clamp(26px,5.4vh,54px);width:auto;display:block}
+.moons{flex-wrap:wrap;min-width:0;display:flex;align-items:center;gap:clamp(5px,1.2vmin,12px);margin-left:clamp(6px,1.4vmin,16px)}
+.moons svg{height:clamp(16px,3.2vh,32px);width:auto;display:block}
 @container (max-width:560px){.wd{display:none}.wi{display:inline}.rg{top:auto;bottom:2px;right:50%;transform:translateX(50%)}}
 .chart,.arrows{min-height:0;min-width:0;position:relative;border:1px solid var(--fg);overflow:hidden}
 .chart{grid-area:chart}
@@ -165,6 +168,7 @@ var CLUSTERS=[
  {id:"coincide",name:"Event coincidence",color:"var(--red)",pat:"pt-zig"},
  {id:"markets",name:"Markets",color:"var(--blue)",pat:"pt-grid"},
  {id:"weather",name:"Weather",color:"var(--green)",pat:"pt-g75"},
+ {id:"iching",name:"I Ching",color:"var(--mag)",pat:"pt-iching"},
  {id:"culture",name:"Culture",color:"var(--mag)",pat:"pt-diag2"},
  {id:"digits",name:"Digits",color:"var(--orange)",pat:"pt-sparse"}
 ];
@@ -245,7 +249,7 @@ function moveOf(i){
 }
 function arrowFor(i,h){var m=moveOf(i);return m?'<span role="img" aria-label="'+m.name+'">'+arrowSvg(m.dir,m.col,m.n,m.conv,h)+'</span>':"";}
 function srcArrow(x,col,h){var a=Math.abs(x);return a<2?arrowSvg("flat","var(--yellow)",0,false,h):arrowSvg(x>0?"up":"down",col,a<4?1:a<8?2:3,false,h);}
-var PATS={brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"],hlines:["1111","0000","1111","0000"],vlines:["1010","1010","1010","1010"],zig:["1100","0110","0011","1001"],grid:["1111","1000","1000","1000"],g75:["0111","1111","1101","1111"],diag2:["0001","0010","0100","1000"],sparse:["1000","0000","0000","0010"],checker2:["1100","1100","0011","0011"],ring:["0110","1001","1001","0110"],stair:["1000","1100","1110","1111"]};
+var PATS={iching:["1100","0011","1100","0011"],brick:["1111","1000","1111","0010"],g50:["1010","0101","1010","0101"],hatch:["1000","0100","0010","0001"],dots:["1010","0000","1010","0000"],cross:["1001","0110","0110","1001"],hlines:["1111","0000","1111","0000"],vlines:["1010","1010","1010","1010"],zig:["1100","0110","0011","1001"],grid:["1111","1000","1000","1000"],g75:["0111","1111","1101","1111"],diag2:["0001","0010","0100","1000"],sparse:["1000","0000","0000","0010"],checker2:["1100","1100","0011","0011"],ring:["0110","1001","1001","0110"],stair:["1000","1100","1110","1111"]};
 (function(){
   var sv=el("svg",{width:0,height:0,"aria-hidden":"true",style:"position:absolute"},document.body),df=el("defs",{},sv);
   Object.keys(PATS).forEach(function(k){
@@ -275,9 +279,23 @@ function phaseSvg(ph,col,frame){
     :'<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="var(--bg)" stroke="var(--fg)" stroke-width="1"/>'+litPath(cx,cy,r,ph).split("__C__").join(col);
   return '<svg viewBox="0 0 32 32" aria-hidden="true">'+fr+disc+'</svg>';
 }
+// Moon phase, a dial per compared body (orbital angle), then the cast: primary (changing lines marked) and result
+var BODIES=["ganymede","callisto","rhea","titan","iapetus","titania","oberon","triton","sun"];
+function dial(a,n){var g='<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-label="'+n+'">';
+  if(typeof a!=="number")return g+'<circle cx="12" cy="12" r="10" fill="none" stroke="var(--fg)" stroke-dasharray="2 3"/></svg>';
+  var t=a*2*Math.PI;return g+'<circle cx="12" cy="12" r="10" fill="none" stroke="var(--fg)"/><path d="M12 12L'+(12+10*Math.cos(t)).toFixed(1)+' '+(12-10*Math.sin(t)).toFixed(1)+'" stroke="var(--fg)" stroke-width="3"/></svg>';}
+function hexa(c,mark){if(!c)return dial(null,"I Ching");var g='<svg viewBox="0 0 30 24" shape-rendering="crispEdges" aria-label="hexagram">';
+  for(var i=0;i<6;i++){var v=+c.charAt(i),y=21-i*4,f=' y="'+y+'" height="2" fill="var(--fg)"/>';
+    g+=v%2?'<rect x="0" width="22"'+f:'<rect x="0" width="9"'+f+'<rect x="13" width="9"'+f;
+    if(mark&&(v===6||v===9))g+='<rect x="25" y="'+y+'" width="3" height="3" fill="var(--red)"/>';}
+  return g+'</svg>';}
+function bodies(dt,d){var h=HIST[dt]||{},m=h.m,b=h.b||{},c=h.ic,r=c&&c.replace(/6/g,"7").replace(/9/g,"8");
+  return phaseSvg(m&&m.l!=null?m.l:moonPhase(d),"var(--yellow)",0)+BODIES.map(function(k){return dial(b[k],k);}).join("")+hexa(c,true)+hexa(r,false);}
+function meterBars(dt){var t=(HIST[dt]||{}).mt||{};return '<span class="mts">'+["phase","weather","space"].map(function(k){var v=t[k];
+  return typeof v==="number"?'<i class="mt-'+k+'" style="height:'+Math.max(3,Math.min(100,Math.round(v/1.44*2)))+'%" title="'+k+' '+v+'"></i>':'<i class="gh" title="'+k+'"></i>';}).join("")+'</span>';}
 function drawMoons(i){
   var h=HIST[dates[i]],m=h&&h.m;
-  document.getElementById("moons").innerHTML=phaseSvg(m&&m.l!=null?m.l:moonPhase(days[i]),"var(--yellow)",0)+phaseSvg(m&&m.p!=null?m.p:null,"var(--red)",1)+phaseSvg(m&&m.d!=null?m.d:null,"var(--blue)",2);
+  document.getElementById("moons").innerHTML=bodies(dates[i],days[i]);
 }
 function dOf(i){return i===0||vals[i]===null||vals[i-1]===null?null:vals[i]-vals[i-1];}
 
@@ -332,6 +350,7 @@ function drawStrip(){
     var hp=has?Math.min(100,Math.max(3,Math.round(100*(vals[i]-SMIN)/(SMAX-SMIN)))):30;
     var wd=wdF.format(d),rg=has&&repeatKind(vals[i])?'<span class="rg">'+repeatGlyph(vals[i],14)+'</span>':"";
     b.innerHTML=rg+'<span class="lb"><b class="wd">'+wd+'</b><b class="wi">'+wd.charAt(0)+'</b><i>'+d.getUTCDate()+'</i></span><span class="vv">'+(has?vals[i]:'<span class="gv"></span>')+'</span><span class="ar">'+arrowFor(i,32)+'</span><span class="col"><span class="bar'+(gh?' gh':'')+'" style="height:'+hp+'%;--c:'+(gh?'transparent':bd[1])+'"></span></span>';
+    var bar=b.querySelector(".bar");if(bar)bar.insertAdjacentHTML("afterend",meterBars(dates[i]));
     b.setAttribute("aria-label",longF.format(d)+(has?", "+vals[i]+" jungs":""));
     b.setAttribute("aria-pressed",i===sel);
     b.onclick=function(){select(i);};
@@ -415,7 +434,7 @@ var UPDATED=null,DIAG=null,RUN=null;
 function loadHistory(){
   return fetch("history.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("http");return r.json();}).then(function(j){
     var dd=(j&&j.days)||{};
-    Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h){h.dg=dd[dt].dg;h.cp=dd[dt].cp;HIST[dt]=h;}});
+    Object.keys(dd).forEach(function(dt){var h=cleanDoc(dt,dd[dt]);if(h){h.dg=dd[dt].dg;h.mt=dd[dt].mt;h.ic=dd[dt].ic;h.b=dd[dt].m&&dd[dt].m.b;h.cp=dd[dt].cp;HIST[dt]=h;}});
     UPDATED=j&&typeof j.updated==="string"?new Date(j.updated):null;DIAG=j&&j.diag&&typeof j.diag==="object"?j.diag:null;RUN=j&&j.run&&typeof j.run==="object"?j.run:null;
   });
 }
@@ -430,7 +449,7 @@ function showDay(dt){
   rd.children[1].innerHTML=v===null?'<span class="gnum"></span>':v;
   var tg=rd.children[2];
   if(bd[1]==="ghost"){tg.className="tag ghost";tg.innerHTML="&nbsp;";}else{tg.textContent=bd[0].charAt(0);tg.setAttribute("aria-label",bd[0]);tg.style.background=bd[1];tg.style.color="#000";}
-  rd.children[3].innerHTML=phaseSvg(m&&m.l!=null?m.l:moonPhase(d),"var(--yellow)",0)+phaseSvg(m&&m.p!=null?m.p:null,"var(--red)",1)+phaseSvg(m&&m.d!=null?m.d:null,"var(--blue)",2);
+  rd.children[3].innerHTML=bodies(dt,d);
   var prev=document.querySelector(".cc.sel");if(prev)prev.classList.remove("sel");
   var cell=document.querySelector('.cc[data-d="'+dt+'"]');if(cell)cell.classList.add("sel");
   var wi=dates.indexOf(dt);if(wi>=0)select(wi);PICK=dt;
@@ -468,7 +487,10 @@ function buildDiag(){
   var cp=h.cp||{},cl=Object.keys(rec.reduce(function(o,x){o[x.split(":")[0]]=1;return o;},{})).length;
   sum.textContent=dt+": "+(h.j==null?"no score":h.j+" jungs")+". "+rec.length+" of "+(rec.length+mk.length)+" factors received. "+cl+" clusters with data, 3 needed to score.";
   b.appendChild(sum);
-  CLUSTERS.forEach(function(c){
+  var GR={phase:"phase",weather:"weather",quakes:"weather",space:"space",flares:"space",neo:"space"},ORD=["main","phase","weather","space"],last="";
+  CLUSTERS.slice().sort(function(a,b){return ORD.indexOf(GR[a.id]||"main")-ORD.indexOf(GR[b.id]||"main");}).forEach(function(c){
+    var gr=GR[c.id]||"main",val=gr==="main"?h.j:(h.mt||{})[gr];
+    if(gr!==last){last=gr;var gh=document.createElement("h3");gh.className="dg-sum";gh.style.fontWeight="900";gh.textContent=gr.toUpperCase()+" "+(val==null?"\u00b7":val);b.appendChild(gh);}
     var r=rec.filter(function(x){return x.indexOf(c.id+":")===0;}),m=mk.filter(function(x){return x.indexOf(c.id+":")===0;});
     if(!r.length&&!m.length)return;
     var box=document.createElement("div");box.className="dg";
