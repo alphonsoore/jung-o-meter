@@ -30,7 +30,7 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .unit{font-size:clamp(18px,min(3.4vw,4.6vh),44px);font-weight:900;letter-spacing:0;margin-left:.3em}
 .row{display:flex;align-items:center;gap:clamp(8px,1.6vmin,18px);margin-top:clamp(6px,1.6vh,18px)}
 .tag{display:flex;align-items:center;justify-content:center;width:clamp(26px,5.4vh,54px);height:clamp(26px,5.4vh,54px);padding:0;font-weight:900;font-size:clamp(16px,3.4vh,32px);line-height:1;color:#000}
-.delta{display:flex;align-items:center}
+.delta{display:flex;align-items:center;justify-content:center;flex:0 0 clamp(28px,6vh,64px)}
 .delta svg{height:clamp(28px,6vh,64px);width:auto;display:block}
 .state{color:var(--mute);font-size:clamp(11px,min(1.5vw,2vh),16px);margin-top:clamp(4px,1vh,10px)}
 .dispatch{margin-top:8px;border-left:6px solid var(--fg);padding-left:10px;font-size:clamp(12px,2vh,18px)}
@@ -60,13 +60,13 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .gv{display:inline-block;width:62%;height:.85em;border:1px dotted var(--fg)}
 .day .bar.gh,.day.fc .bar.gh{background:none;border:1px dotted var(--fg)}
 .legend span.gh{background:transparent;border:1px dotted var(--fg);color:transparent}
-.moons{flex-wrap:wrap;min-width:0;display:flex;align-items:center;gap:clamp(5px,1.2vmin,12px);margin-left:clamp(6px,1.4vmin,16px)}
+.moons{flex:1 1 0;flex-wrap:wrap;min-width:0;display:flex;align-items:center;gap:clamp(5px,1.2vmin,12px);margin-left:clamp(6px,1.4vmin,16px)}
 .moons svg{height:clamp(16px,3.2vh,32px);width:auto;display:block}
 @container (max-width:560px){.wd{display:none}.wi{display:inline}.rg{top:auto;bottom:2px;right:50%;transform:translateX(50%)}}
 .chart,.arrows{min-height:0;min-width:0;position:relative;border:1px solid var(--fg);overflow:hidden}
 .chart{grid-area:chart}
 .chart svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-.arrows{grid-area:arrows;background:#E6D9B8;color:#000}
+.arrows{grid-area:arrows;background:var(--bg);color:var(--fg)}
 .drv{position:absolute;inset:0;padding:clamp(8px,1.6vmin,16px);display:flex;flex-wrap:wrap;gap:clamp(6px,1.4vmin,14px);align-content:stretch;overflow:hidden;font-weight:900;font-size:16px}
 .blk{flex:1 1 40%;display:flex;flex-wrap:wrap;gap:calc(var(--as,24px)*.14);align-content:flex-start;min-width:0}
 .blk svg{width:var(--as,24px);height:var(--as,24px);display:block;flex:none}
@@ -112,6 +112,13 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
   .num{font-size:clamp(56px,min(25vw,13vh),200px)}
   .status{justify-self:start;text-align:left}
 }
+.moons span,.pr-m span{display:block;line-height:0}
+.pr-m{display:flex;flex-wrap:wrap;align-items:center;gap:5px;width:100%}.pr-m svg{height:22px;width:auto;display:block}
+.pop-panel{box-shadow:12px 12px 0 rgba(128,128,128,.5)}
+.pop-panel:has(#calread){width:min(92vw,480px);max-height:min(88vh,680px);max-height:min(88dvh,680px)}
+.pop-read{flex:0 0 auto}
+.sv{font-size:.4em;margin-left:.5em;white-space:nowrap}
+.sy{margin-left:.15em;vertical-align:middle}.day .syc{position:absolute;left:2px;bottom:2px;z-index:2;line-height:0}
 </style>
 </head>
 <body>
@@ -193,7 +200,7 @@ function setScale(){
   if(cal.ready){lo=cal.sorted[0];hi=cal.sorted[cal.n-1];}
   vals.forEach(function(v){if(v!==null){lo=Math.min(lo,v);hi=Math.max(hi,v);}});
   if(!cal.ready||!isFinite(lo)||hi-lo<12){SMIN=0;SMAX=MAX;return;}
-  var pad=(hi-lo)*.1;SMIN=Math.max(0,Math.floor((lo-pad)/12)*12);SMAX=Math.max(SMIN+48,Math.ceil((hi+pad)/12)*12);
+  var pad=(hi-lo)*.1;SMIN=Math.max(0,Math.floor((lo-pad)/12)*12);SMIN=Math.min(SMIN,MAX-48);SMAX=Math.min(MAX,Math.max(SMIN+48,Math.ceil((hi+pad)/12)*12));
 }
 // Scales are built on twelfths of the range: thirds carry triangles, quarters carry squares.
 function marks(){var R=SMAX-SMIN,out=[];for(var i=0;i<=12;i++)out.push({v:SMIN+R*i/12,tri:i%4===0,tet:i%3===0});return out;}
@@ -260,7 +267,7 @@ var PATS={iching:["1100","0011","1100","0011"],brick:["1111","1000","1111","0010
 function ghostArrow(){return '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="23,12 12,1 12,7 1,7 1,17 12,17 12,23" fill="none" stroke="#000" stroke-width="1" stroke-dasharray="1 2.5"/></svg>';}
 function patArrow(dir,pat){
   var pts=dir==="up"?"12,1 23,13 16,13 16,23 8,23 8,13 1,13":dir==="down"?"12,23 23,11 16,11 16,1 8,1 8,11 1,11":"23,12 12,1 12,7 1,7 1,17 12,17 12,23";
-  return '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="'+pts+'" fill="#fff"/><polygon points="'+pts+'" fill="url(#'+pat+')" stroke="#000" stroke-width="1.5" stroke-linejoin="miter"/></svg>';
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="'+pts+'" fill="#fff"/><polygon points="'+pts+'" fill="url(#'+pat+')" stroke="var(--fg)" stroke-width="1.5" stroke-linejoin="miter"/></svg>';
 }
 var SYN=29.530588853,NEWMOON=Date.UTC(2000,0,6,18,14);
 function moonPhase(d){return ((((d.getTime()+12*36e5)-NEWMOON)/864e5/SYN)%1+1)%1;}
@@ -281,16 +288,24 @@ function phaseSvg(ph,col,frame){
 }
 // Moon phase, a dial per compared body (orbital angle), then the cast: primary (changing lines marked) and result
 var BODIES=["ganymede","callisto","rhea","titan","iapetus","titania","oberon","triton","sun"];
+var BCOL={ganymede:"#c9a27e",callisto:"#8c7b6b",rhea:"#7fd1e0",titan:"#f39a1f",iapetus:"#b86bd6",titania:"#62c370",oberon:"#e0607e",triton:"#4f86f7",sun:"#ff4b2b"};
+function cap(n){return n.charAt(0).toUpperCase()+n.slice(1);}
+function tip(t,svg){return '<span title="'+t+'">'+svg+'</span>';}
+var HZH="乾 坤 屯 蒙 需 訟 師 比 小畜 履 泰 否 同人 大有 謙 豫 隨 蠱 臨 觀 噬嗑 賁 剝 復 无妄 大畜 頤 大過 坎 離 咸 恆 遯 大壯 晉 明夷 家人 睽 蹇 解 損 益 夬 姤 萃 升 困 井 革 鼎 震 艮 漸 歸妹 豐 旅 巽 兌 渙 節 中孚 小過 既濟 未濟".split(" ");
+var HDE="Das Schöpferische|Das Empfangende|Die Anfangsschwierigkeit|Die Jugendtorheit|Das Warten|Der Streit|Das Heer|Das Zusammenhalten|Des Kleinen Zähmungskraft|Das Auftreten|Der Friede|Die Stockung|Gemeinschaft mit Menschen|Der Besitz von Großem|Die Bescheidenheit|Die Begeisterung|Die Nachfolge|Die Arbeit am Verdorbenen|Die Annäherung|Die Betrachtung|Das Durchbeißen|Die Anmut|Die Zersplitterung|Die Wiederkehr|Die Unschuld|Des Großen Zähmungskraft|Die Mundwinkel|Des Großen Übergewicht|Das Abgründige|Das Haftende|Die Einwirkung|Die Dauer|Der Rückzug|Des Großen Macht|Der Fortschritt|Die Verfinsterung des Lichts|Die Sippe|Der Gegensatz|Das Hemmnis|Die Befreiung|Die Minderung|Die Mehrung|Der Durchbruch|Das Entgegenkommen|Die Sammlung|Das Empordringen|Die Bedrängnis|Der Brunnen|Die Umwälzung|Der Tiegel|Das Erregende|Das Stillehalten|Die Entwicklung|Das heiratende Mädchen|Die Fülle|Der Wanderer|Das Sanfte|Das Heitere|Die Auflösung|Die Beschränkung|Innere Wahrheit|Des Kleinen Übergewicht|Nach der Vollendung|Vor der Vollendung".split("|");
+var TRI=["111","100","010","001","000","011","101","110"];
+var KW=[[1,34,5,26,11,9,14,43],[25,51,3,27,24,42,21,17],[6,40,29,4,7,59,64,47],[33,62,39,52,15,53,56,31],[12,16,8,23,2,20,35,45],[44,32,48,18,46,57,50,28],[13,55,63,22,36,37,30,49],[10,54,60,41,19,61,38,58]];
+function hexName(c){var y=c.split("").map(function(v){return v%2;}).join(""),n=KW[TRI.indexOf(y.slice(0,3))][TRI.indexOf(y.slice(3))];return n+". "+HZH[n-1]+" · "+HDE[n-1];}
 function dial(a,n){var g='<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-label="'+n+'">';
-  if(typeof a!=="number")return g+'<circle cx="12" cy="12" r="10" fill="none" stroke="var(--fg)" stroke-dasharray="2 3"/></svg>';
-  var t=a*2*Math.PI;return g+'<circle cx="12" cy="12" r="10" fill="none" stroke="var(--fg)"/><path d="M12 12L'+(12+10*Math.cos(t)).toFixed(1)+' '+(12-10*Math.sin(t)).toFixed(1)+'" stroke="var(--fg)" stroke-width="3"/></svg>';}
+  if(typeof a!=="number")return g+'<circle cx="12" cy="12" r="10" fill="none" stroke="'+(BCOL[n]||"var(--fg)")+'" stroke-dasharray="2 3"/></svg>';
+  var t=a*2*Math.PI;return g+'<circle cx="12" cy="12" r="10" fill="'+BCOL[n]+'" stroke="var(--fg)"/><path d="M12 12L'+(12+10*Math.cos(t)).toFixed(1)+' '+(12-10*Math.sin(t)).toFixed(1)+'" stroke="#000" stroke-width="3"/></svg>';}
 function hexa(c,mark){if(!c)return dial(null,"I Ching");var g='<svg viewBox="0 0 30 24" shape-rendering="crispEdges" aria-label="hexagram">';
   for(var i=0;i<6;i++){var v=+c.charAt(i),y=21-i*4,f=' y="'+y+'" height="2" fill="var(--fg)"/>';
     g+=v%2?'<rect x="0" width="22"'+f:'<rect x="0" width="9"'+f+'<rect x="13" width="9"'+f;
     if(mark&&(v===6||v===9))g+='<rect x="25" y="'+y+'" width="3" height="3" fill="var(--red)"/>';}
   return g+'</svg>';}
 function bodies(dt,d){var h=HIST[dt]||{},m=h.m,b=h.b||{},c=h.ic,r=c&&c.replace(/6/g,"7").replace(/9/g,"8");
-  return phaseSvg(m&&m.l!=null?m.l:moonPhase(d),"var(--yellow)",0)+BODIES.map(function(k){return dial(b[k],k);}).join("")+hexa(c,true)+hexa(r,false);}
+  return tip("Moon",phaseSvg(m&&m.l!=null?m.l:moonPhase(d),"var(--yellow)",0))+BODIES.map(function(k){return tip(cap(k),dial(b[k],k));}).join("")+tip(c?hexName(c):"I Ching",hexa(c,true))+tip(r?hexName(r):"I Ching",hexa(r,false));}
 function meterBars(dt){var t=(HIST[dt]||{}).mt||{};return '<span class="mts">'+["phase","weather","space"].map(function(k){var v=t[k];
   return typeof v==="number"?'<i class="mt-'+k+'" style="height:'+Math.max(3,Math.min(100,Math.round(v/1.44*2)))+'%" title="'+k+' '+v+'"></i>':'<i class="gh" title="'+k+'"></i>';}).join("")+'</span>';}
 function drawMoons(i){
@@ -349,6 +364,7 @@ function drawStrip(){
     var has=vals[i]!==null,bd=has?band(vals[i],i):["","ghost"],gh=bd[1]==="ghost";
     var hp=has?Math.min(100,Math.max(3,Math.round(100*(vals[i]-SMIN)/(SMAX-SMIN)))):30;
     var wd=wdF.format(d),rg=has&&repeatKind(vals[i])?'<span class="rg">'+repeatGlyph(vals[i],14)+'</span>':"";
+    var sy=syncGlyph(i,14);if(sy)rg+='<span class="syc">'+sy+'</span>';
     b.innerHTML=rg+'<span class="lb"><b class="wd">'+wd+'</b><b class="wi">'+wd.charAt(0)+'</b><i>'+d.getUTCDate()+'</i></span><span class="vv">'+(has?vals[i]:'<span class="gv"></span>')+'</span><span class="ar">'+arrowFor(i,32)+'</span><span class="col"><span class="bar'+(gh?' gh':'')+'" style="height:'+hp+'%;--c:'+(gh?'transparent':bd[1])+'"></span></span>';
     var bar=b.querySelector(".bar");if(bar)bar.insertAdjacentHTML("afterend",meterBars(dates[i]));
     b.setAttribute("aria-label",longF.format(d)+(has?", "+vals[i]+" jungs":""));
@@ -389,10 +405,24 @@ function fitArrows(){
   for(var z=56;z>=6;z-=2){box.style.setProperty("--as",z+"px");if(box.scrollHeight<=box.clientHeight+1&&box.scrollWidth<=box.clientWidth+1)break;}
 }
 var PICK=null;
+// Master/S agreement, one square: red fill = both high, bars = equal, opposed triangles = mirrored digits, inner square = both repeated digits
+function sOf(dt){var v=((HIST[dt]||{}).mt||{}).s;return typeof v==="number"?v:null;}
+function syncGlyph(i,z){
+  var m=vals[i],v=sOf(dates[i]);if(m===null||v===null)return"";
+  var all=Object.keys(HIST).filter(function(k){return k<=dates[TODAY]&&sOf(k)!==null;}).map(sOf).sort(function(a,b){return a-b;});
+  var high=cal.ready&&all.length>=12&&m>=edges[2]&&v>=all[Math.floor(all.length*11/12)],eq=m===v&&m>0,
+    mir=!eq&&m>9&&v>9&&String(m).split("").reverse().join("")===String(v),rep=repeatKind(m)&&repeatKind(v);
+  if(!(high||eq||mir||rep))return"";
+  var g='<rect x="2" y="2" width="20" height="20" fill="'+(high?"var(--red)":"var(--yellow)")+'" stroke="var(--fg)"/>';
+  if(mir)g+='<polygon points="4,6 11,12 4,18" fill="#000"/><polygon points="20,6 13,12 20,18" fill="#000"/>';
+  if(eq)g+='<path d="M6 9H18M6 15H18" stroke="#000" stroke-width="3"/>';
+  if(rep)g+='<rect x="5" y="5" width="14" height="14" fill="none" stroke="#000" stroke-width="2"/>';
+  return '<svg class="sy" viewBox="0 0 24 24" width="'+z+'" height="'+z+'" shape-rendering="crispEdges" aria-hidden="true">'+g+'</svg>';
+}
 function select(i){
   PICK=null;sel=i;var v=vals[i],has=v!==null,bd=has?band(v,i):["","ghost"],dd=dOf(i),gh=bd[1]==="ghost";
   btns.forEach(function(b,k){b.setAttribute("aria-pressed",k===i);});
-  document.getElementById("big").innerHTML=has?v:'<span class="gnum"></span>';
+  var sv=((HIST[dates[i]]||{}).mt||{}).s;document.getElementById("big").innerHTML=(has?v:'<span class="gnum"></span>')+syncGlyph(i,24)+'<span class="sv" title="Phase, Weather, Space">S '+(typeof sv==="number"?sv:"\u00b7")+'</span>';
   var tag=document.getElementById("band");
   if(gh){tag.className="tag ghost";tag.innerHTML="&nbsp;";tag.style.background="";tag.style.color="";}else{tag.className="tag";tag.textContent=bd[0].charAt(0);tag.setAttribute("aria-label",bd[0]);tag.style.background=bd[1];tag.style.color="#000";}
   document.getElementById("delta").innerHTML=dd===null?"":arrowFor(i,44);
@@ -403,7 +433,7 @@ function select(i){
   var rows=CLUSTERS.map(function(c){var v=share(i,c.id),p=i?share(i-1,c.id):null;var dl=v===null||p===null?0:v-p;return{name:c.name,pat:c.pat,ghost:v===null,n:v===null?0:v,dir:Math.abs(dl)<2?"flat":dl>0?"up":"down"};});
   rows.forEach(function(r){
     if(!r.n&&!r.ghost)return;
-    var blk=document.createElement("div");blk.className="blk";blk.setAttribute("role","img");
+    var blk=document.createElement("div");blk.className="blk";blk.setAttribute("role","img");blk.title=r.name+(r.ghost?"":": "+r.n);
     if(r.ghost){blk.setAttribute("aria-label",r.name);blk.innerHTML=new Array(7).join(ghostArrow());box.appendChild(blk);return;}
     blk.setAttribute("aria-label",r.name+": "+r.n+" jungs, "+(r.dir==="up"?"rising":r.dir==="down"?"falling":"steady"));
     blk.innerHTML=new Array(Math.min(r.n,70)+1).join(patArrow(r.dir,r.pat));

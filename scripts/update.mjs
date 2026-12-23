@@ -98,6 +98,14 @@ for (const [d, {was, o, cp}] of work) {
   days[d] = rec;
 }
 
+// S: phase, weather and space clusters combined, calibrated like the others; derived from stored cp, so older days need no refetch
+for (const [d, r] of Object.entries(days)) {
+  const use0 = Object.keys(r.cp || {}).filter(c => METER_OF[c]), ok = use0.filter(c => (cols.get(c) || []).length >= MIN_PERM), use = ok.length ? ok : use0;
+  if (!use.length || (r.mt && r.mt.s != null && !work.has(d))) continue;
+  const f = fisherP(use.map(c => r.cp[c])), P = ok.length ? permP(f.x, use, cols, rand) : f.p;
+  r.mt = {...r.mt, s: clamp(Math.round(-12 * Math.log2(Math.max(P, 1e-12))), 0, 144)};
+}
+
 // ---- diagnostics for today: which factors arrived, which did not, and why
 // [test id, cluster, warning pattern, options]. kind: lag (source publishes a day late), opt (needs a token), day (only on some days), derived. key: stored series that must reach 12 days.
 const EXPECT = [
