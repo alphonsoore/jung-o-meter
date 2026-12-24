@@ -57,6 +57,7 @@ async function seCounts(q, fromSec) {
 }
 export async function testimony(ctx) {
   const tests = new Map(), o = new Map(), fromSec = Math.floor((ctx.today - 400 * DAY) / 1000), ranks = new Map();
+  const tc = new Map(), log = (d, src, what, n) => { const r = tc.get(d) || tc.set(d, {}).get(d); (r[src] || (r[src] = {}))[what] = n; };
   const rank = (name, d, p) => { if (p != null) { if (!ranks.has(d)) ranks.set(d, []); ranks.get(d).push(p); addTest(tests, d, {c: "testimony", id: name, p}); } };
   // first-hand reports from visitors: GitHub issues labelled "report"
   const repo = process.env.GITHUB_REPOSITORY;
@@ -67,20 +68,20 @@ export async function testimony(ctx) {
       const cnt = byDay((Array.isArray(j) ? j : []).filter(x => !x.pull_request).map(x => Date.parse(x.created_at)));
       let s = 0, n = 0; for (let k = 1; k <= 90; k++) { s += cnt.get(iso(ctx.today - k * DAY)) || 0; n++; }
       const lam = Math.max(0.1, s / n);
-      for (const d of ctx.win) if (d <= ctx.todayIso) addTest(tests, d, {c: "testimony", id: "visitor-reports", p: poissonTail(cnt.get(d) || 0, lam)});
+      for (const d of ctx.win) if (d <= ctx.todayIso) { addTest(tests, d, {c: "testimony", id: "visitor-reports", p: poissonTail(cnt.get(d) || 0, lam)}); log(d, "Visitor reports", "reports", cnt.get(d) || 0); }
     } catch (e) { ctx.warn("github reports: " + e.message); }
   }
   // Bluesky and Mastodon: trailing 24 h snapshots, stored
   const bs = prevO(ctx, "bs"), ma = prevO(ctx, "ma");
-  try { const r = await bsky(); bs.set(ctx.todayIso, r.authors); setO(o, ctx.todayIso, "bs", r.authors); } catch (e) { ctx.warn("bluesky: " + e.message); }
-  try { const n = await mastodon(); ma.set(ctx.todayIso, n); setO(o, ctx.todayIso, "ma", n); } catch (e) { ctx.warn("mastodon: " + e.message); }
+  try { const r = await bsky(); bs.set(ctx.todayIso, r.authors); setO(o, ctx.todayIso, "bs", r.authors); log(ctx.todayIso, "Bluesky", "authors, 24 h", r.authors); } catch (e) { ctx.warn("bluesky: " + e.message); }
+  try { const n = await mastodon(); ma.set(ctx.todayIso, n); setO(o, ctx.todayIso, "ma", n); log(ctx.todayIso, "Mastodon", "tagged #synchronicity #coincidence #dejavu #angelnumbers #glitchinthematrix, 24 h", n); } catch (e) { ctx.warn("mastodon: " + e.message); }
   for (const d of ctx.win) { rank("bluesky", d, rankP(bs, d, {tail: "hi", minN: 12})); rank("mastodon", d, rankP(ma, d, {tail: "hi", minN: 12})); }
   // X (optional): hourly counts of the same phrases, needs X_BEARER_TOKEN
   if (process.env.X_BEARER_TOKEN) {
     try {
       const q = '(synchronicity OR "what a coincidence" OR "deja vu" OR "11:11" OR "glitch in the matrix") -is:retweet lang:en';
       const j = await get(`https://api.x.com/2/tweets/counts/recent?query=${enc(q)}&granularity=day`, "json", 3, {Authorization: "Bearer " + process.env.X_BEARER_TOKEN});
-      const xc = prevO(ctx, "xc"); for (const r of (j && j.data) || []) { const d = String(r.start).slice(0, 10); if (d < ctx.todayIso) { xc.set(d, r.tweet_count); setO(o, d, "xc", r.tweet_count); } }
+      const xc = prevO(ctx, "xc"); for (const r of (j && j.data) || []) { const d = String(r.start).slice(0, 10); if (d < ctx.todayIso) { xc.set(d, r.tweet_count); setO(o, d, "xc", r.tweet_count); log(d, "X", "posts", r.tweet_count); } }
       for (const d of ctx.win) rank("x", d, rankP(xc, d, {tail: "hi", minN: 12}));
     } catch (e) { ctx.warn("x counts: " + e.message); }
   }
@@ -88,14 +89,14 @@ export async function testimony(ctx) {
   for (const [name, fn, list] of [["hn", hnCounts, ["synchronicity", "coincidence", "deja vu", "uncanny", "simulation theory"]], ["psych-se", seCounts, ["synchronicity", "coincidence", "deja vu", "frequency illusion", "uncanny"]]]) {
     try {
       const tot = new Map();
-      for (const q of list) { for (const [d, v] of await fn(q, fromSec)) tot.set(d, (tot.get(d) || 0) + v); await sleep(300); }
+      for (const q of list) { const m = await fn(q, fromSec); for (const [d, v] of m) tot.set(d, (tot.get(d) || 0) + v); for (const d of ctx.win) if (d <= ctx.todayIso) log(d, name === "hn" ? "Hacker News stories" : "Psychology Stack Exchange questions", q, m.get(d) || 0); await sleep(300); }
       for (let t = ctx.today - 400 * DAY; t <= ctx.today; t += DAY) if (!tot.has(iso(t))) tot.set(iso(t), 0);
       for (const d of ctx.win) if (d <= ctx.todayIso) rank(name, d, rankP(tot, d, {tail: "hi", minN: 60}));
     } catch (e) { ctx.warn(name + ": " + e.message); }
   }
   // do independent platforms spike together?
   for (const [d, ps] of ranks) if (ps.length >= 3) addTest(tests, d, {c: "testimony", id: "platforms-agree", p: fisherP(ps).p});
-  return {tests, o};
+  return {tests, o, tc};
 }
 
 // ============ news: coverage of coincidence vocabulary ============

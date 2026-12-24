@@ -30,7 +30,7 @@ const ctx = {win, today, todayIso, startMs, endMs, prev, shared: {astro: new Map
 
 const ORDER = [["astro", astro], ["calendar", calendar], ["attention", attention], ["testimony", testimony], ["news", news], ["echo", echo], ["archives", archives],
   ["space", space], ["seismic", seismic], ["neo", neo], ["hazards", hazards], ["markets", markets], ["coincide", coincide], ["weather", weather], ["culture", culture], ["digits", digits]];
-const tests = new Map(), omap = new Map(), mmap = new Map(), ctlmap = new Map(), icmap = new Map();
+const tests = new Map(), omap = new Map(), mmap = new Map(), ctlmap = new Map(), icmap = new Map(), tcmap = new Map(), iqmap = new Map(), fxmap = new Map();
 let feeds = 0;
 for (const [name, fn] of [...ORDER, ["iching", iching]]) {
   try {
@@ -39,6 +39,9 @@ for (const [name, fn] of [...ORDER, ["iching", iching]]) {
     for (const [d, v] of r.o || []) omap.set(d, {...(omap.get(d) || {}), ...v});
     for (const [d, v] of r.m || []) mmap.set(d, v);
     for (const [d, v] of r.ic || []) icmap.set(d, v);
+    for (const [d, v] of r.tc || []) tcmap.set(d, v);
+    for (const [d, v] of r.iq || []) iqmap.set(d, v);
+    for (const [d, v] of r.fx || []) fxmap.set(d, v);
     for (const [d, v] of r.ctl || []) ctlmap.set(d, v);
     if (cnt && !["astro", "calendar", "digits"].includes(name)) feeds++;
     counts[name] = cnt; console.log(`${name}: ${cnt} tests`);
@@ -106,12 +109,18 @@ for (const [d, r] of Object.entries(days)) {
   r.mt = {...r.mt, s: clamp(Math.round(-12 * Math.log2(Math.max(P, 1e-12))), 0, 144)};
 }
 
+// testimony counts per source and phrase (log only, not scored)
+for (const [d, r] of Object.entries(days)) if (tcmap.has(d)) r.tc = {...r.tc, ...tcmap.get(d)};
+
+// coins of each cast and of its forecast
+for (const [k, map] of [["iq", iqmap], ["fx", fxmap]]) for (const [d, v] of map) if (win.includes(d)) { if (days[d]) days[d][k] = v; else if (k === "fx") days[d] = {fc: d > todayIso, j: null, fx: v}; }
+
 // ---- diagnostics for today: which factors arrived, which did not, and why
 // [test id, cluster, warning pattern, options]. kind: lag (source publishes a day late), opt (needs a token), day (only on some days), derived. key: stored series that must reach 12 days.
 const EXPECT = [
   ["slow-clocks", "phase", "astro|horizons"], ["planets", "phase", "planets|horizons"], ["conjunctions", "phase", "planets|horizons"], ["slow2", "phase", "astro|horizons"], ["slow3", "phase", "astro|horizons"], ["slow4", "phase", "astro|horizons"],
   ["calendar", "calendar", "calendar"],
-  ["aligned", "phase", "planets|horizons"], ["changing", "iching", "drand"], ["recurrence", "iching", "drand"],
+  ["aligned", "phase", "planets|horizons"], ["changing", "iching", "drand"], ["forecast", "iching", "drand", {kind: "day", note: "no forecast was cast for this date"}], ["recurrence", "iching", "drand"],
   ["wiki-en", "attention", "wiki en", {kind: "lag", note: "Wikipedia pageviews publish a day late"}], ["wiki-intl", "attention", "wiki [a-z]{2}:", {kind: "lag", note: "Wikipedia pageviews publish a day late"}],
   ["visitor-reports", "testimony", "github reports"], ["bluesky", "testimony", "bluesky", {key: "bs"}], ["mastodon", "testimony", "mastodon", {key: "ma"}], ["x", "testimony", "x counts", {kind: "opt"}], ["hn", "testimony", "^hn"], ["psych-se", "testimony", "psych-se"], ["platforms-agree", "testimony", "", {kind: "derived", note: "needs 3 platforms the same day"}],
   ["gdelt", "news", "gdelt"], ["gnews", "news", "google news", {key: "gn"}], ["gnews-outlets", "news", "google news", {key: "gnd"}], ["wiki-edits", "news", "wiki recent", {key: "wrc"}],
