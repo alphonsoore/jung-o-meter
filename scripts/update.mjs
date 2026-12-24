@@ -104,8 +104,9 @@ for (const [d, {was, o, cp}] of work) {
 // S: phase, weather and space clusters combined, calibrated like the others; derived from stored cp, so older days need no refetch
 for (const [d, r] of Object.entries(days)) {
   const use0 = Object.keys(r.cp || {}).filter(c => METER_OF[c]), ok = use0.filter(c => (cols.get(c) || []).length >= MIN_PERM), use = ok.length ? ok : use0;
-  if (!use.length || (r.mt && r.mt.s != null && !work.has(d))) continue;
+  if (!use.length || (r.sv === 2 && d < todayIso && !r.fc)) continue; // past S stays put
   const f = fisherP(use.map(c => r.cp[c])), P = ok.length ? permP(f.x, use, cols, rand) : f.p;
+  r.sv = 2;
   r.mt = {...r.mt, s: clamp(Math.round(-12 * Math.log2(Math.max(P, 1e-12))), 0, 144)};
 }
 
