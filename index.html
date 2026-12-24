@@ -145,6 +145,10 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
 .scarab .l2{left:.01em;top:.57em}.scarab .r2{right:.01em;top:.57em}
 .scarab .l3{left:.04em;top:.83em;transform:rotate(-38deg)}.scarab .r3{right:.04em;top:.83em;transform:rotate(38deg)}
 .num .scarab,.num>svg{margin-left:.1em}
+.chart svg{height:calc(100% - 24px)}
+.rng{position:absolute;left:4px;right:4px;bottom:3px;display:flex;justify-content:center;gap:4px}
+.rng button{font:inherit;font-size:11px;font-weight:900;line-height:16px;padding:0 8px;background:var(--bg);color:var(--fg);border:1px solid var(--fg);cursor:pointer}
+.rng button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -158,7 +162,7 @@ main{height:100%;display:grid;gap:clamp(8px,1.6vmin,18px);padding:calc(var(--bar
     <div class="dispatch" id="dispatch" style="display:none"></div>
   </section>
   <div class="strip" id="strip"></div>
-  <section class="chart"><svg id="chart" role="img" aria-label="Jungs over eleven days"></svg></section>
+  <section class="chart"><svg id="chart" role="img" aria-label="Jungs over time"></svg><div class="rng"><button type="button" data-v="w">Weekly</button><button type="button" data-v="m">Monthly</button><button type="button" data-v="y">Yearly</button></div></section>
   <section class="arrows"><div class="drv" id="drv"></div></section>
   <div class="legend" id="legend"></div>
   <div class="status"><button class="calbtn" id="calbtn" type="button">Calendar</button><button class="calbtn" id="diagbtn" type="button">Diagnose</button><button class="calbtn" type="button" id="testbtn">Testimony</button><a class="calbtn" id="repbtn" href="#" target="_blank" rel="noopener" hidden>Report</a><span id="status">Awaiting history.</span></div>
@@ -412,11 +416,37 @@ function drawStrip(){
     strip.appendChild(b);btns.push(b);
   });
 }
+// ranges: w = the 11-day window, m = one calendar month, y = whole history (month names zoom in)
+var VIEW="w",VMONTH=null;
+[].forEach.call(document.querySelectorAll(".rng button"),function(b){b.onclick=function(){VIEW=b.getAttribute("data-v");VMONTH=null;drawChart();};});
+function drawRange(W,H,fs){
+  var today=dates[TODAY],keys=[],a,z,k;
+  if(VIEW==="m"){var mo=VMONTH||today.slice(0,7),n=new Date(Date.UTC(+mo.slice(0,4),+mo.slice(5,7),0)).getUTCDate();for(k=1;k<=n;k++)keys.push(mo+"-"+String(k).padStart(2,"0"));}
+  else{var all=Object.keys(HIST).filter(function(d){return jOf(d)!==null;}).sort();a=Date.parse((all[0]||today)+"T00:00:00Z");z=Date.parse((all.length&&all[all.length-1]>today?all[all.length-1]:today)+"T00:00:00Z");for(;a<=z;a+=864e5)keys.push(new Date(a).toISOString().slice(0,10));}
+  var X0=fs*3+26,X1=W-12,CT=12,CB=H-fs-14,n1=Math.max(1,keys.length-1);
+  function cx(i){return X0+(X1-X0)*i/n1;}
+  function cy(v){return CB-(CB-CT)*(Math.max(SMIN,Math.min(SMAX,v))-SMIN)/(SMAX-SMIN);}
+  bandRects().forEach(function(b){el("rect",{x:X0,y:cy(b[1]),width:X1-X0,height:cy(b[0])-cy(b[1]),style:"fill:color-mix(in srgb,"+b[2]+" 14%,var(--bg))"},c);});
+  marks().forEach(function(m){if(!(m.tri||m.tet))return;var y=cy(m.v);el("rect",{x:X0,y:y-.5,width:X1-X0,height:1,style:"fill:color-mix(in srgb,var(--fg) 35%,var(--bg))"},c);
+    markGlyph(c,X0-9,y,m.tri,m.tet,7);el("text",{x:X0-15,y:y+fs*.35,"text-anchor":"end",fill:"var(--fg)","font-size":fs,"font-weight":"700"},c).textContent=Math.round(m.v);});
+  var run=[],past=[],next=[],mf=new Intl.DateTimeFormat(undefined,{month:"short",timeZone:"UTC"}),lastX=-99;
+  function flush(list,col,dash){if(run.length>1)el("polyline",{points:run.join(" "),fill:"none",stroke:col,"stroke-width":2,"stroke-dasharray":dash},c);run=[];}
+  keys.forEach(function(d,i){var v=jOf(d);if(v===null||d>today){flush(run,"var(--fg)","none");}if(v!==null&&d<=today)run.push(cx(i)+","+cy(v));});
+  flush(run,"var(--fg)","none");
+  keys.forEach(function(d,i){var v=jOf(d);if(v!==null&&d>=today)run.push(cx(i)+","+cy(v));});flush(run,"var(--mag)","4 3");
+  keys.forEach(function(d,i){var v=jOf(d),x=cx(i);
+    if(v!==null&&VIEW==="m")el("title",{},el("rect",{x:x-3,y:cy(v)-3,width:6,height:6,fill:d>today?"var(--mag)":"var(--fg)"},c)).textContent=d+": "+v;
+    if(VIEW==="m"){if(x-lastX>=fs*1.7){el("text",{x:x,y:CB+fs+6,"text-anchor":"middle",fill:"var(--fg)","font-size":fs},c).textContent=+d.slice(8);lastX=x;}}
+    else if((i===0||d.slice(8)==="01")&&x-lastX>=fs*2.8){var t=el("text",{x:x,y:CB+fs+6,fill:"var(--fg)","font-size":fs,"font-weight":"900",style:"cursor:pointer;text-decoration:underline"},c);
+      t.textContent=mf.format(new Date(d+"T00:00:00Z"));lastX=x;t.onclick=function(){VIEW="m";VMONTH=d.slice(0,7);drawChart();};}});
+}
 function drawChart(){
   c.innerHTML="";
-  var W=Math.max(200,c.parentNode.clientWidth),H=Math.max(110,c.parentNode.clientHeight),fs=W<420?10:12;
+  [].forEach.call(document.querySelectorAll(".rng button"),function(b){b.setAttribute("aria-pressed",b.getAttribute("data-v")===VIEW);});
+  var W=Math.max(200,c.parentNode.clientWidth),H=Math.max(90,c.parentNode.clientHeight-24),fs=W<420?10:12;
   c.setAttribute("viewBox","0 0 "+W+" "+H);
   var X0=fs*3+26,X1=W-12,CT=12,CB=H-fs-14;
+  if(VIEW!=="w"){drawRange(W,H,fs);return;}
   function cx(i){return X0+(X1-X0)*i/10;}
   function cy(v){v=Math.max(SMIN,Math.min(SMAX,v));return CB-(CB-CT)*(v-SMIN)/(SMAX-SMIN);}
   var BN=["Latent","Constellating","Numinous","Synchronistic"];bandRects().forEach(function(b,k){var rc=el("rect",{x:X0,y:cy(b[1]),width:X1-X0,height:cy(b[0])-cy(b[1]),style:"fill:color-mix(in srgb,"+b[2]+" 14%,var(--bg))"},c);el("title",{},rc).textContent=BN[k]+" "+Math.round(b[0])+"\u2013"+Math.round(b[1]);});
